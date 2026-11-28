@@ -137,19 +137,31 @@ function refreshWipCommitPanel() {
   return wipCommitPanel.render(document.getElementById("wipCommitPanel"), {});
 }
 function underAny(path, dirs) { return dirs.some(d => path === d || path.startsWith(d + "/")); }
-function doSelDelete() {  // 選択を削除。追跡中は git rm -f -r (undo 可)、未追跡はディスクから
+async function doSelDelete() {  // 選択を削除。ダイアログで --cached を選べる
   const paths = selectedActionPaths().sort(), n = paths.length;
   if (!n) return;
-  const changed = paths.some(p => {
-    if (isUntrackedEntry(p)) return false;
-    const e = entryInfo[p] || {};
-    return !!(e.xy || e.st) || wipFiles.some(f => f.path === p);
-  });
-  if (!confirm(t(changed ? "confirm_files_delete_changed" : "confirm_files_delete", {n: n}))) return;
-  runSel("/api/files-delete", {paths: paths}, (r, wasEditing) => {
+  if (typeof openDialog !== "function") return;
+  const hasTracked = paths.some(p => !isUntrackedEntry(p));
+  const values = await openDialog(t("files_delete_title", {n: n}), form => {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = t("files_delete_hint");
+    form.appendChild(hint);
+    if (hasTracked) {
+      const ck = input("checkbox", "cached");
+      field(form, t("rm_cached_label"), ck, true);
+    }
+  }, t("files_delete_button"));
+  if (!values) return;
+  const cached = !!(hasTracked && values.cached);
+  if (cached && !hasTracked) return;
+  runSel("/api/files-delete", {paths: paths, cached: cached}, (r, wasEditing) => {
     let dir = current;
-    while (dir && underAny(dir, paths)) dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
-    return reloadAfterSel(dir, !!currentFile && underAny(currentFile, paths), wasEditing);
+    // --cached では作業ツリーは残るので、開いているファイルやカレント dir はそのまま
+    if (!cached) {
+      while (dir && underAny(dir, paths)) dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+    }
+    return reloadAfterSel(dir, !cached && !!currentFile && underAny(currentFile, paths), wasEditing);
   });
 }
 function doSelRm(cached) {  // チェックしたものを git rm / git rm --cached。変更があるものは -f で実行する (確認文で変更が失われることを伝える)

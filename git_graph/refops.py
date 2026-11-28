@@ -123,9 +123,11 @@ def api_rm(body):
 
 @route("/api/files-delete", method="POST", engine=True)
 def api_files_delete(body):
-    """選択したパスを削除する。追跡中は git rm -f -r (undo 可)、未追跡はディスクから削除。"""
-    r = worktree.delete_paths(body.get("paths"))
-    return {"ok": True, "message": tr("files_delete_done", n=r["count"]), "count": r["count"]}
+    """選択したパスを削除する。cached なら git rm --cached。それ以外は追跡中 git rm、未追跡はディスク削除。"""
+    cached = body.get("cached") is True
+    r = worktree.delete_paths(body.get("paths"), cached=cached)
+    msg = tr("rm_cached_done" if r.get("cached") else "files_delete_done", n=r["count"])
+    return {"ok": True, "message": msg, "count": r["count"], "cached": r.get("cached", False)}
 
 
 @route("/api/branch-rename", method="POST", engine=True)

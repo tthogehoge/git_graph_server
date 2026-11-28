@@ -305,6 +305,15 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(self.undo()["ok"])
         self.assertTrue(self.exists("a.txt"))
 
+    def test_files_delete_cached_keeps_worktree(self):
+        self.commit_file("a.txt", "a\n", "add a")
+        r = self.do("/api/files-delete", {"paths": ["a.txt"], "cached": True})
+        self.assertTrue(r["ok"])
+        self.assertTrue(r.get("cached"))
+        self.assertTrue(self.exists("a.txt"))  # 作業ツリーは残る
+        status = self.git("status", "--porcelain")
+        self.assertIn("a.txt", status)
+
 
     def test_move_many_into_a_directory_is_one_undoable_operation(self):
         self.commit_file("a.txt", "a\n", "add a")

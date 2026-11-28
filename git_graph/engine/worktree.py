@@ -271,12 +271,12 @@ def _delete_untracked_path(path):
 
 
 @operation("files_delete", touches_worktree=True,
-           detail=lambda paths, *_, **__: f"{len(paths)}" if isinstance(paths, list) else "")
-def delete_paths(paths):
-    """選択したパスを作業ツリーから削除する。
-    追跡中のファイルを含むパスは git rm -f -r (削除をステージ、undo 可)。
-    未追跡だけならディスクから消す (現状のエンジンでは undo 履歴に積まれない点は discard と同様)。
-    戻り値: {"count", "tracked", "untracked"}。"""
+           detail=lambda paths, cached=False, *_, **__: f"{len(paths)}" if isinstance(paths, list) else "")
+def delete_paths(paths, *, cached=False):
+    """選択したパスを削除する。
+    cached=False: 追跡中は git rm -f -r、未追跡はディスクから消す。
+    cached=True: 追跡中だけ git rm --cached -f -r (作業ツリーは残す)。未追跡は対象外。
+    戻り値: {"count", "tracked", "untracked", "cached"}。"""
     if not state.WIP_ENABLED:
         raise UserError("wip_disabled")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
@@ -294,9 +294,16 @@ def delete_paths(paths):
             tracked_paths.append(p)
         else:
             untracked_paths.append(p)
+    if cached:
+        if not tracked_paths:
+            raise UserError("rm_not_tracked", files=", ".join(untracked_paths[:3] or paths[:3]))
+        opts = ["--cached", "-f", "-r"]
+        for i in range(0, len(tracked_paths), _STEP):
+            run_git_write("rm", "-q", *opts, "--", *tracked_paths[i:i + _STEP], literal=True)
+        return {"count": len(tracked_paths), "tracked": len(tracked_paths), "untracked": 0, "cached": True}
     if tracked_paths:
         for i in range(0, len(tracked_paths), _STEP):
             run_git_write("rm", "-q", "-f", "-r", "--", *tracked_paths[i:i + _STEP], literal=True)
     for p in untracked_paths:
         _delete_untracked_path(p)
-    return {"count": len(paths), "tracked": len(tracked_paths), "untracked": len(untracked_paths)}
+    return {"count": len(paths), "tracked": len(tracked_paths), "untracked": len(untracked_paths), "cached": False}

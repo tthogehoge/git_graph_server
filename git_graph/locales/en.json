@@ -1091,5 +1091,7 @@
   "files_delete_button": "Delete",
   "tip_files_delete": "Delete the selected files. Tracked files use git rm (undoable); untracked files are removed from disk",
   "confirm_files_delete": "Delete the selected {n} item(s)?",
-  "confirm_files_delete_changed": "Some of the selected {n} item(s) have uncommitted changes. Delete them including the changes?"
+  "confirm_files_delete_changed": "Some of the selected {n} item(s) have uncommitted changes. Delete them including the changes?",
+  "files_delete_title": "Delete ({n})",
+  "files_delete_hint": "Tracked files are removed with git rm. Untracked files are deleted from disk."
 }
