@@ -84,7 +84,9 @@ function updateFileTreeMenu() {
   // 新規は、いまの右ペインのディレクトリ (または選んだフォルダ) に作る。ログは単一パスのとき
   if (ftmNewFile) ftmNewFile.disabled = !(canEdit && isWip);
   if (ftmNewDir) ftmNewDir.disabled = !(canEdit && isWip);
-  if (ftmLog) ftmLog.disabled = paths.length !== 1;
+  // ログは単一パス、またはルート選択時 (リポジトリ全体)
+  const onRoot = !!(selectedEntry && selectedEntry.isConnected && selectedEntry.classList.contains("root"));
+  if (ftmLog) ftmLog.disabled = paths.length !== 1 && !onRoot;
 }
 
 function wipPanelChecks() {
@@ -204,9 +206,20 @@ function positionFileTreeMenu(ev) {
 
 /** 右クリックした行を操作対象にする。既に multi に含まれていれば multi を保つ */
 function ensureContextSelection(row) {
-  if (!row || row.classList.contains("root")) return;
+  if (!row) return;
+  // ルート: multi を解除してルート行だけ選ぶ (操作対象パスは空。新規・ログ用)
+  if (row.classList.contains("root") || row.dataset.path === "") {
+    if (sideMulti.size) {
+      sideMulti.clear();
+      if (typeof applySideMulti === "function") applySideMulti();
+      else updateSelBar();
+    }
+    selectEntry(row, true);
+    syncDirLogMulti();
+    return;
+  }
   const path = row.dataset.path;
-  if (path === undefined || path === null || path === "") return;
+  if (path === undefined || path === null) return;
   selectEntry(row, true);
   if (sideMulti.has(path)) {
     // 右ペイン行の multi 見た目も合わせる
@@ -240,12 +253,10 @@ function openFileTreeMenu(ev, row) {
 }
 
 function fileTreeMenuTargetRow(ev) {
-  // 左ペインの行、または右ペインのフォルダ一覧 (tr.dir-log-row)
+  // 左ペインの行 (ルート含む)、または右ペインのフォルダ一覧 (tr.dir-log-row)
   const row = ev.target.closest && ev.target.closest(
     "#list .entry, #changes .entry, #changes tr.frow, #content tr.dir-log-row");
-  if (!row) return null;
-  if (row.classList.contains("root")) return null;
-  return row;
+  return row || null;
 }
 
 /** 右ペインのフォルダ一覧を表示中か (ファイル・ログ・blame などではない) */
@@ -289,9 +300,7 @@ document.addEventListener("keydown", ev => {
   const inTree = !!ev.target.closest("#tree");
   const inMain = !!ev.target.closest("#main");
   if (!inTree && !inMain) return;
-  let row = (selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root"))
-    ? selectedEntry
-    : null;
+  let row = (selectedEntry && selectedEntry.isConnected) ? selectedEntry : null;
   // 右ペインのフォルダ行が multi のとき、その先頭行をメニュー位置の基準にする
   if (!row && sideMulti.size && content.querySelector("table.dir-log")) {
     const p = [...sideMulti][0];
@@ -336,12 +345,13 @@ function doSelDiscard() {
 }
 function doSelLog() {
   const paths = selectedActionPaths();
-  if (paths.length !== 1) return;
-  const path = paths[0];
+  const onRoot = !!(selectedEntry && selectedEntry.isConnected && selectedEntry.classList.contains("root"));
+  if (paths.length !== 1 && !onRoot) return;
+  const path = (onRoot && paths.length !== 1) ? "" : paths[0];
   const e = entryInfo[path] || {};
   const side = typeof sideRow === "function" ? sideRow(path) : null;
-  const dirRow = content.querySelector('tr.dir-log-row[data-path="' + CSS.escape(path) + '"]');
-  const isTree = e.type === "tree" || (side && side.dataset.type === "tree") || (dirRow && dirRow.dataset.type === "tree");
+  const dirRow = path ? content.querySelector('tr.dir-log-row[data-path="' + CSS.escape(path) + '"]') : null;
+  const isTree = onRoot || path === "" || e.type === "tree" || (side && side.dataset.type === "tree") || (dirRow && dirRow.dataset.type === "tree");
   closeFileTreeMenu();
   if (isTree) {
     // openDir は loadTree(...).then(showDir) なので、直後に openDirLog すると showDir がログを上書きする。
@@ -363,7 +373,9 @@ function doSelLog() {
 function contextCreateDir() {
   const paths = selectedActionPaths();
   let dest = current || "";
-  if (paths.length === 1) {
+  if (selectedEntry && selectedEntry.isConnected && selectedEntry.classList.contains("root") && !paths.length) {
+    dest = "";
+  } else if (paths.length === 1) {
     const p = paths[0], e = entryInfo[p] || {};
     const row = sideRow(p);
     if ((e.type === "tree") || (row && row.dataset.type === "tree")) dest = p;
@@ -380,7 +392,9 @@ function contextCreateDir() {
 function contextCreateFile() {
   const paths = selectedActionPaths();
   let dest = current || "";
-  if (paths.length === 1) {
+  if (selectedEntry && selectedEntry.isConnected && selectedEntry.classList.contains("root") && !paths.length) {
+    dest = "";
+  } else if (paths.length === 1) {
     const p = paths[0], e = entryInfo[p] || {};
     const row = sideRow(p);
     if ((e.type === "tree") || (row && row.dataset.type === "tree")) dest = p;
