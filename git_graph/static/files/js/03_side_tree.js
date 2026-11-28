@@ -207,7 +207,8 @@ list.addEventListener("click", ev => {
   }
   if (sideMulti.size) { sideMulti.clear(); applySideMulti(); }
   selectEntry(row);
-  if (isRoot) { openDir(""); return; }
+  // ルートも他フォルダと同じ: クリックは選択のみ。右ペインは ↗ で開く
+  if (isRoot) return;
   if (type === "tree") toggleSideDir(path);
   else openEntry(path, type);
 });
