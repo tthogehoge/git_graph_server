@@ -41,12 +41,55 @@ function checkedStagePaths() {
 }
 
 function updateSelBar() {
-  const plan = stagePlan(), n = new Set(plan.stage_paths.concat(plan.unstage_paths)).size;
+  const plan = stagePlan();
   const rmCount = checkedStagePaths().length;
-  selAddBtn.disabled = !n;
+  const canEdit = !!wipSelectionEnabled();
+  selAddBtn.disabled = !plan.stage_paths.length && !plan.unstage_paths.length;
   selRmBtn.disabled = selRmCachedBtn.disabled = !rmCount;
   selMoveBtn.disabled = !moveEnabled();  // 対象が無いときは、押すと案内を出す
-  selCommitBtn.disabled = !wipSelectionEnabled();
+  selCommitBtn.disabled = !canEdit;
+  updateFileTreeMenu();
+}
+
+function discardablePaths() {
+  // /api/discard は変更のあるパスだけ受け付ける
+  const paths = selectedActionPaths();
+  const known = new Set(wipStatusFiles.map(f => f.path));
+  const out = new Set();
+  paths.forEach(path => {
+    if (known.has(path)) out.add(path);
+    wipStatusFiles.forEach(f => {
+      if (f.path === path || f.path.startsWith(path + "/")) out.add(f.path);
+    });
+  });
+  return [...out].sort();
+}
+
+function updateFileTreeMenu() {
+  const menu = document.getElementById("fileTreeMenu");
+  if (!menu) return;
+  const plan = stagePlan();
+  const paths = selectedActionPaths();
+  const canEdit = isWip && CAN_EDIT;
+  const ftmAdd = document.getElementById("ftmAdd");
+  const ftmReset = document.getElementById("ftmReset");
+  const ftmCheckout = document.getElementById("ftmCheckout");
+  const ftmRm = document.getElementById("ftmRm");
+  const ftmRmCached = document.getElementById("ftmRmCached");
+  const ftmMove = document.getElementById("ftmMove");
+  const ftmNewFile = document.getElementById("ftmNewFile");
+  const ftmNewDir = document.getElementById("ftmNewDir");
+  const ftmLog = document.getElementById("ftmLog");
+  if (ftmAdd) ftmAdd.disabled = !(canEdit && plan.stage_paths.length);
+  if (ftmReset) ftmReset.disabled = !(canEdit && plan.unstage_paths.length);
+  if (ftmCheckout) ftmCheckout.disabled = !(canEdit && discardablePaths().length);
+  if (ftmRm) ftmRm.disabled = !(canEdit && paths.length);
+  if (ftmRmCached) ftmRmCached.disabled = !(canEdit && paths.length);
+  if (ftmMove) ftmMove.disabled = !moveEnabled() || !paths.length;
+  // 新規は、いまの右ペインのディレクトリ (または選んだフォルダ) に作る。ログは単一パスのとき
+  if (ftmNewFile) ftmNewFile.disabled = !(canEdit && isWip);
+  if (ftmNewDir) ftmNewDir.disabled = !(canEdit && isWip);
+  if (ftmLog) ftmLog.disabled = paths.length !== 1;
 }
 
 function wipPanelChecks() {
@@ -137,3 +180,192 @@ function doRm(cached) {  // git rm / git rm --cached。変更のあるファイ�
 }
 fileRmBtn.onclick = () => doRm(false);
 fileRmCachedBtn.onclick = () => doRm(true);
+
+
+// ---- 左ペインの右クリックメニュー ----
+const fileTreeMenu = document.getElementById("fileTreeMenu");
+
+function closeFileTreeMenu() {
+  if (!fileTreeMenu || fileTreeMenu.hidden) return;
+  fileTreeMenu.hidden = true;
+  fileTreeMenu.classList.remove("near-pointer");
+  fileTreeMenu.style.removeProperty("--menu-left");
+  fileTreeMenu.style.removeProperty("--menu-top");
+}
+
+function positionFileTreeMenu(ev) {
+  if (!fileTreeMenu || !ev) return;
+  const gap = 4, edge = 8;
+  fileTreeMenu.classList.add("near-pointer");
+  fileTreeMenu.hidden = false;
+  fileTreeMenu.style.setProperty("--menu-left", (ev.clientX + gap) + "px");
+  fileTreeMenu.style.setProperty("--menu-top", (ev.clientY + gap) + "px");
+  const rect = fileTreeMenu.getBoundingClientRect();
+  let left = ev.clientX + gap, top = ev.clientY + gap;
+  if (left + rect.width > window.innerWidth - edge) left = ev.clientX - rect.width - gap;
+  if (top + rect.height > window.innerHeight - edge) top = ev.clientY - rect.height - gap;
+  left = Math.max(edge, Math.min(left, window.innerWidth - rect.width - edge));
+  top = Math.max(edge, Math.min(top, window.innerHeight - rect.height - edge));
+  fileTreeMenu.style.setProperty("--menu-left", left + "px");
+  fileTreeMenu.style.setProperty("--menu-top", top + "px");
+}
+
+/** 右クリックした行を操作対象にする。既に multi に含まれていれば multi を保つ */
+function ensureContextSelection(row) {
+  if (!row || row.classList.contains("root")) return;
+  const path = row.dataset.path;
+  if (path === undefined || path === null || path === "") return;
+  selectEntry(row, true);
+  if (sideMulti.has(path)) return;  // multi の一部なら、そのまま全部を対象にする
+  sideMulti.clear();
+  sideMulti.add(path);
+  if (typeof applySideMulti === "function") applySideMulti();
+  else updateSelBar();
+}
+
+function openFileTreeMenu(ev, row) {
+  if (!fileTreeMenu) return;
+  if (row) ensureContextSelection(row);
+  updateFileTreeMenu();
+  if (typeof window.mbCloseMenus === "function") window.mbCloseMenus();
+  positionFileTreeMenu(ev);
+  requestAnimationFrame(() => {
+    const first = [...fileTreeMenu.querySelectorAll(".abtn")].find(b => !b.disabled);
+    if (first) first.focus();
+  });
+}
+
+function fileTreeMenuTargetRow(ev) {
+  const row = ev.target.closest && ev.target.closest("#list .entry, #changes .entry, #changes tr.frow");
+  if (!row) return null;
+  if (row.classList.contains("root")) return null;
+  return row;
+}
+
+document.addEventListener("contextmenu", ev => {
+  if (!ev.target.closest || !ev.target.closest("#tree")) return;
+  if (ev.target.closest("input, textarea, select, button.open-right")) return;
+  const row = fileTreeMenuTargetRow(ev);
+  if (!row) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  openFileTreeMenu(ev, row);
+});
+
+document.addEventListener("keydown", ev => {
+  const isCtx = ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey);
+  if (!isCtx) return;
+  if (!ev.target.closest || !ev.target.closest("#tree")) return;
+  if (ev.target.closest("input, textarea, select")) return;
+  const row = (selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root"))
+    ? selectedEntry
+    : null;
+  if (!row) return;
+  ev.preventDefault();
+  const rect = row.getBoundingClientRect();
+  const fake = {type: "contextmenu", clientX: rect.left + Math.min(120, rect.width / 2), clientY: rect.top + rect.height / 2, detail: 1};
+  openFileTreeMenu(fake, row);
+});
+
+document.addEventListener("click", ev => {
+  if (!fileTreeMenu || fileTreeMenu.hidden) return;
+  if (ev.target.closest && ev.target.closest("#fileTreeMenu")) return;
+  closeFileTreeMenu();
+}, true);
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && fileTreeMenu && !fileTreeMenu.hidden) {
+    closeFileTreeMenu();
+    ev.preventDefault();
+  }
+});
+
+function doSelAddOnly() {
+  const plan = stagePlan();
+  if (!plan.stage_paths.length) return;
+  runSel("/api/stage", {stage_paths: plan.stage_paths, unstage_paths: []}, (r, wasEditing) => reloadAfterSel(current, false, wasEditing));
+}
+function doSelResetOnly() {
+  const plan = stagePlan();
+  if (!plan.unstage_paths.length) return;
+  runSel("/api/stage", {stage_paths: [], unstage_paths: plan.unstage_paths}, (r, wasEditing) => reloadAfterSel(current, false, wasEditing));
+}
+function doSelDiscard() {
+  const paths = discardablePaths();
+  if (!paths.length) return;
+  if (!confirm(t("confirm_discard", {n: paths.length}))) return;
+  runSel("/api/discard", {paths: paths}, (r, wasEditing) => reloadAfterSel(current, false, wasEditing));
+}
+function doSelLog() {
+  const paths = selectedActionPaths();
+  if (paths.length !== 1) return;
+  const path = paths[0];
+  const e = entryInfo[path] || {};
+  closeFileTreeMenu();
+  if (e.type === "tree" || (sideRow(path) && sideRow(path).dataset.type === "tree")) {
+    if (typeof openDir === "function") openDir(path);
+    if (typeof openDirLog === "function") openDirLog();
+    else if (dirLogBtn) dirLogBtn.click();
+  } else {
+    if (typeof loadFile === "function") loadFile(path, true);
+    if (fileLogBtn) fileLogBtn.click();
+  }
+}
+function contextCreateDir() {
+  const paths = selectedActionPaths();
+  let dest = current || "";
+  if (paths.length === 1) {
+    const p = paths[0], e = entryInfo[p] || {};
+    const row = sideRow(p);
+    if ((e.type === "tree") || (row && row.dataset.type === "tree")) dest = p;
+    else dest = parentDir(p);
+  }
+  closeFileTreeMenu();
+  if (dest !== current && typeof openDir === "function") {
+    openDir(dest);
+    setTimeout(() => { if (typeof promptCreateEntry === "function") promptCreateEntry("dir"); }, 0);
+  } else if (typeof promptCreateEntry === "function") {
+    promptCreateEntry("dir");
+  }
+}
+function contextCreateFile() {
+  const paths = selectedActionPaths();
+  let dest = current || "";
+  if (paths.length === 1) {
+    const p = paths[0], e = entryInfo[p] || {};
+    const row = sideRow(p);
+    if ((e.type === "tree") || (row && row.dataset.type === "tree")) dest = p;
+    else dest = parentDir(p);
+  }
+  closeFileTreeMenu();
+  if (dest !== current && typeof openDir === "function") {
+    openDir(dest);
+    setTimeout(() => { if (typeof promptCreateEntry === "function") promptCreateEntry("file"); }, 0);
+  } else if (typeof promptCreateEntry === "function") {
+    promptCreateEntry("file");
+  }
+}
+
+(function bindFileTreeMenu() {
+  const tips = {
+    ftmAdd: "tip_git_add", ftmReset: "tip_git_reset", ftmCheckout: "tip_git_checkout_files",
+    ftmRm: "tip_rm_selected", ftmRmCached: "tip_rm_cached_selected", ftmMove: "tip_sel_move",
+    ftmNewFile: "tip_create_file", ftmNewDir: "tip_create_dir", ftmLog: "log"
+  };
+  Object.keys(tips).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.title = t(tips[id]);
+  });
+  const on = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = () => { fn(); closeFileTreeMenu(); };
+  };
+  on("ftmAdd", doSelAddOnly);
+  on("ftmReset", doSelResetOnly);
+  on("ftmCheckout", doSelDiscard);
+  on("ftmRm", () => doSelRm(false));
+  on("ftmRmCached", () => doSelRm(true));
+  on("ftmMove", () => { if (typeof promptMoveSelection === "function") promptMoveSelection(); });
+  on("ftmNewFile", contextCreateFile);
+  on("ftmNewDir", contextCreateDir);
+  on("ftmLog", doSelLog);
+})();

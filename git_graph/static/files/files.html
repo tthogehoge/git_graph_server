@@ -20,6 +20,19 @@ __FAVICON__
 <div id="fileActions" class="file-actions" hidden><button id="fileCommitLogBtn">{{log}}</button><button id="fileLogBtn">{{file_log}}</button><button id="fileBlameBtn">{{file_blame}}</button><button id="fileDiffBtn">{{file_diff}}</button><button id="fileContentBtn" hidden>{{file_content}}</button><button id="fileEditBtn">{{file_edit}}</button><button id="fileMergeBtn" title="{{tip_merge_editor}}" hidden>{{merge_editor}}</button><button id="fileExtEditBtn" title="{{tip_open_editor}}">{{open_editor}}</button><button id="fileExtDiffBtn" title="{{tip_open_diff_tool}}" hidden>{{open_diff_tool}}</button><button id="fileGraphLogBtn" hidden>{{file_log_graph}}</button><button id="fileCopyBtn">{{copy_to_work}}</button><button id="fileDownloadBtn">{{file_download}}</button><button id="fileUploadBtn" title="{{tip_file_upload}}" hidden>{{file_upload_overwrite}}</button><button id="fileMoveBtn" title="{{tip_move_file}}" hidden>{{move_btn}}</button><button id="fileRmBtn" title="{{tip_rm_file}}">{{rm_button}}</button><button id="fileRmCachedBtn" title="{{tip_rm_cached_file}}">{{rm_cached_button}}</button><span id="fileMsg" class="msg"></span></div>
 <div id="content" class="hint">{{select_file_hint}}</div></div><section id="wipCommitView" hidden><h2>{{wip_title}} <button type="button" class="sbtn" id="wipCommitBack">{{back_history}}</button></h2><div id="wipCommitPanel"></div></section></main>
 </div>
+
+<div id="fileTreeMenu" class="dropdown file-tree-menu" hidden role="menu">
+  <button type="button" class="abtn" id="ftmAdd" role="menuitem" disabled>{{git_add}}</button>
+  <button type="button" class="abtn" id="ftmReset" role="menuitem" disabled>{{git_reset}}</button>
+  <button type="button" class="abtn" id="ftmCheckout" role="menuitem" disabled>{{git_checkout_files}}</button>
+  <button type="button" class="abtn danger" id="ftmRm" role="menuitem" disabled>{{rm_button}}</button>
+  <button type="button" class="abtn" id="ftmRmCached" role="menuitem" disabled>{{rm_cached_button}}</button>
+  <button type="button" class="abtn" id="ftmMove" role="menuitem" disabled>{{sel_move_button}}</button>
+  <hr class="menu-sep">
+  <button type="button" class="abtn" id="ftmNewFile" role="menuitem" disabled>{{create_file}}</button>
+  <button type="button" class="abtn" id="ftmNewDir" role="menuitem" disabled>{{create_dir}}</button>
+  <button type="button" class="abtn" id="ftmLog" role="menuitem" disabled>{{log}}</button>
+</div>
 <script src="/static/i18n.js"></script>
 <script src="/static/common/log_select.js"></script>
 <script src="/static/common/commit_log.js"></script>
