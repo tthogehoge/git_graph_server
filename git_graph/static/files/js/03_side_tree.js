@@ -150,10 +150,20 @@ list.addEventListener("click", ev => {
     return;
   }
   const isRoot = row.classList.contains("root");
-  if (!isRoot && moveEnabled() && (ev.ctrlKey || ev.metaKey)) {  // 選択に加える / 外す (最初は、いま選んでいる行も含める)
-    if (!sideMulti.size && selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry) && !selectedEntry.classList.contains("root")) sideMulti.add(selectedEntry.dataset.path);
+  if (!isRoot && moveEnabled() && (ev.ctrlKey || ev.metaKey)) {
+    // 選択に加える / 外す。multi が空のときは「いまの行」も対象に含めるが、
+    // クリックした行と同じなら先に入れない (入れると直後のトグルで消えてしまう)
+    if (!sideMulti.size && selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry) && !selectedEntry.classList.contains("root")) {
+      const prev = selectedEntry.dataset.path;
+      if (prev && prev !== path) sideMulti.add(prev);
+    }
     if (sideMulti.has(path)) sideMulti.delete(path); else sideMulti.add(path);
-    selectEntry(row, true);
+    // 外した行を .selected のままにしない。multi に残っている行へ移す
+    if (sideMulti.has(path)) selectEntry(row, true);
+    else if (sideMulti.size) {
+      const keep = [...list.querySelectorAll(".entry:not(.root)")].find(e => sideMulti.has(e.dataset.path));
+      selectEntry(keep || row, true);
+    } else selectEntry(row, true);
     applySideMulti();
     return;
   }
