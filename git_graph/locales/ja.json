@@ -1082,5 +1082,8 @@
   "git_checkout_files": "git checkout (変更を破棄)",
   "tip_git_add": "選んだ未ステージ / 未追跡のパスをステージします",
   "tip_git_reset": "選んだステージ済みのパスをステージ解除します (git reset HEAD -- paths)",
-  "tip_git_checkout_files": "選んだパスの作業ツリーとステージの変更を破棄します (元に戻せません)"
+  "tip_git_checkout_files": "選んだパスの作業ツリーとステージの変更を破棄します (元に戻せません)",
+  "copy_done": "コピーしました: {src} → {dest}",
+  "copies_done": "{n} 件を {dest} へコピーしました",
+  "op_label_files_copy": "ファイルのまとめてのコピー"
 }

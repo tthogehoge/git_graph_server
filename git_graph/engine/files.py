@@ -3,6 +3,7 @@
 # 履歴 (undo) に記録する操作なので engine に置く。引数を受け取って結果を dict で返す。画面に出す文言の組み立ては route 側の仕事。
 import hashlib
 import os
+import shutil
 import tempfile
 from .. import app_state as state
 from ..gitrun import git, run_git_write
@@ -288,3 +289,84 @@ def move_paths(paths, dest_dir):
         _remove_dirs(made)
         raise
     return {"moved": [{"src": s, "dest": d, "tracked": tr} for s, d, _st, _dt, tr in targets], "dest_dir": dest_dir}
+
+
+def _copy_one(src_target, dest_target):
+    """1 つコピーする (コピー先の親ディレクトリは、呼ぶ前に作っておく)。ディレクトリは中身ごと。"""
+    try:
+        if os.path.isdir(src_target) and not os.path.islink(src_target):
+            shutil.copytree(src_target, dest_target, symlinks=True)
+        else:
+            shutil.copy2(src_target, dest_target, follow_symlinks=False)
+    except OSError as e:
+        raise ValueError(str(e))
+
+
+def _remove_copied(target):
+    """コピーで作ったパスを消す (途中失敗時の巻き戻し)。"""
+    try:
+        if os.path.isdir(target) and not os.path.islink(target):
+            shutil.rmtree(target)
+        elif os.path.lexists(target):
+            os.unlink(target)
+    except OSError:
+        pass
+
+
+@operation("files_copy", touches_worktree=True,
+           detail=lambda paths, dest_dir, *_, **__: f"{len(paths)} \u2192 {dest_dir or '/'}" if isinstance(paths, list) and isinstance(dest_dir, str) else "")
+def copy_paths(paths, dest_dir):
+    """作業ツリーのファイル / ディレクトリを、まとめて 1 つのディレクトリ (dest_dir。"" はルート。無ければ作る) の中へ、名前はそのままでコピーする。
+    移動と違い、元は残る。全部を先に確かめてからコピーし、途中で失敗したら作った分を消す。どれかのコピー先に何かあれば、何もせずエラー。
+    祖先と子孫の両方を渡したときは、子孫は祖先と一緒にコピーされる (個別にはコピーしない)。もう dest_dir の中に同じ名前があるものはエラー。
+    戻り値: {"copied": [{"src", "dest"}], "dest_dir"}。"""
+    if not state.WIP_ENABLED:
+        raise UserError("wip_disabled")
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths) or not isinstance(dest_dir, str):
+        raise ValueError("bad body")
+    try:
+        dest_dir = validate_file_path(dest_dir, allow_empty=True)
+        dest_dir_target = worktree_target(dest_dir)
+    except ValueError:
+        raise UserError("move_dest_invalid")
+    srcs = []
+    for p in paths:
+        p = validate_file_path(p, allow_empty=False)
+        if p not in srcs:
+            srcs.append(p)
+    srcs = [p for p in srcs if not any(q != p and p.startswith(q + "/") for q in srcs)]
+    plans = []
+    for src in srcs:
+        dest = (dest_dir + "/" if dest_dir else "") + src.rsplit("/", 1)[-1]
+        if src == dest:
+            continue
+        if dest_dir == src or dest_dir.startswith(src + "/"):
+            raise UserError("move_into_self")
+        plans.append((src, dest))
+    if not plans:
+        raise UserError("move_same")
+    seen = set()
+    for src, dest in plans:
+        if dest in seen:
+            raise UserError("move_name_conflict", name=dest.rsplit("/", 1)[-1])
+        seen.add(dest)
+    targets = []
+    for src, dest in plans:
+        src_target, dest_target = worktree_target(src), worktree_target(dest)
+        if not os.path.lexists(src_target):
+            raise UserError("move_missing", path=src)
+        if os.path.lexists(dest_target):
+            raise UserError("move_exists", path=dest)
+        targets.append((src, dest, src_target, dest_target))
+    made = _make_parents(os.path.join(dest_dir_target, "_")) if dest_dir else []
+    done = []
+    try:
+        for src, dest, src_target, dest_target in targets:
+            _copy_one(src_target, dest_target)
+            done.append(dest_target)
+    except BaseException:
+        for t in reversed(done):
+            _remove_copied(t)
+        _remove_dirs(made)
+        raise
+    return {"copied": [{"src": s, "dest": d} for s, d, _st, _dt in targets], "dest_dir": dest_dir}

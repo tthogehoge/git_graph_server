@@ -259,6 +259,23 @@ class EngineTests(unittest.TestCase):
     def move_many(self, paths, dest_dir):
         return self.do("/api/file-move", {"paths": paths, "dest_dir": dest_dir})
 
+    def copy_many(self, paths, dest_dir):
+        return self.do("/api/files-copy", {"paths": paths, "dest_dir": dest_dir})
+
+    def test_copy_many_keeps_source(self):
+        self.commit_file("a.txt", "a\n", "add a")
+        self.write("u.txt", "u\n")
+        r = self.copy_many(["a.txt", "u.txt"], "dest")
+        self.assertTrue(r["ok"])
+        self.assertEqual([(c["src"], c["dest"]) for c in r["copied"]],
+                         [("a.txt", "dest/a.txt"), ("u.txt", "dest/u.txt")])
+        self.assertEqual((self.read("a.txt"), self.read("dest/a.txt")), ("a\n", "a\n"))
+        self.assertEqual((self.read("u.txt"), self.read("dest/u.txt")), ("u\n", "u\n"))
+        with self.assertRaises(UserError) as cm:
+            self.copy_many(["a.txt"], "dest")
+        self.assertEqual(cm.exception.key, "move_exists")
+
+
     def test_move_many_into_a_directory_is_one_undoable_operation(self):
         self.commit_file("a.txt", "a\n", "add a")
         self.commit_file("d/b.txt", "b\n", "add b")

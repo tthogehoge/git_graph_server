@@ -82,6 +82,16 @@ def api_file_move(body):
             "message": tr("move_done", src=r["src"], dest=r["dest"])}
 
 
+@route("/api/files-copy", method="POST", engine=True)
+def api_files_copy(body):
+    """作業ツリーのファイル / ディレクトリを、まとめて 1 つのディレクトリへコピーする (元は残る)。paths と dest_dir。"""
+    r = files.copy_paths(body.get("paths"), body.get("dest_dir", ""))
+    copied = r["copied"]
+    message = (tr("copy_done", src=copied[0]["src"], dest=copied[0]["dest"]) if len(copied) == 1
+               else tr("copies_done", n=len(copied), dest=r["dest_dir"] or tr("root")))
+    return {"ok": True, "copied": copied, "dest_dir": r["dest_dir"], "message": message}
+
+
 @route("/api/merge-sources")
 def api_merge_sources(q):
     """競合しているファイルの ours / base / theirs、3 way マージの結果、作業ツリーの内容 (マージエディタ用)。"""

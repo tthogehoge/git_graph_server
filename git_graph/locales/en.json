@@ -1082,5 +1082,8 @@
   "git_checkout_files": "git checkout (discard)",
   "tip_git_add": "Stage the selected unstaged or untracked paths",
   "tip_git_reset": "Unstage the selected staged paths (git reset HEAD -- paths)",
-  "tip_git_checkout_files": "Discard working-tree and staged changes for the selected paths (cannot be undone)"
+  "tip_git_checkout_files": "Discard working-tree and staged changes for the selected paths (cannot be undone)",
+  "copy_done": "Copied: {src} → {dest}",
+  "copies_done": "Copied {n} items to {dest}",
+  "op_label_files_copy": "Copy files (several)"
 }

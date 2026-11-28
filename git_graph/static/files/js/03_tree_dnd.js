@@ -2,7 +2,7 @@
 // ---- 作業ツリーのファイル / フォルダの移動: ドラッグ&ドロップ (左のツリー・右の一覧のどれからどれへも) と、選んだ行をまとめて (「移動…」) ----
 // ドラッグできるのは、左のツリーの行 (Ctrl / Shift + クリックで選んだ行は、まとめて) と、右の一覧の行。
 // 置けるのは、フォルダの行 (左のルートの行も) / ファイルの行 (同じ親フォルダへ) / 右ペインの上のパンくずのフォルダ / 右ペインの一覧のあき (いま開いているフォルダ)。
-// 閉じたフォルダの上にしばらくいると、そのフォルダが開く。移すのは /api/file-move (追跡中なら git mv。元に戻す・やり直しの履歴に積まれる)。
+// 閉じたフォルダの上にしばらくいると、そのフォルダが開く。移すのは /api/file-move (追跡中なら git mv)。Ctrl / ⌘ / Alt + ドロップはコピー (/api/files-copy)。
 const MOVE_MIME = "application/x-git-graph-move";  // 内部のドラッグの印 (OS からのファイルのドロップは、アップロード側の処理)
 let dragPaths = null;  // ドラッグ中のパス (dragover の間は、データを読めないので、ここに持つ)
 let springTimer = null, springPath = null;
@@ -67,6 +67,8 @@ function endDrag() {
   document.querySelectorAll(".dragging").forEach(e => e.classList.remove("dragging"));
 }
 const isMoveDrag = ev => !!(dragPaths && ev.dataTransfer && [...(ev.dataTransfer.types || [])].indexOf(MOVE_MIME) >= 0);
+/** Ctrl / ⌘ / Alt + ドロップはコピー (OS のエクスプローラに近い) */
+const isCopyModifier = ev => !!(ev.ctrlKey || ev.metaKey || ev.altKey);
 
 document.addEventListener("dragstart", ev => {
   const row = ev.target.closest && ev.target.closest("#list .entry:not(.root), #content tr.dir-log-row");
@@ -79,7 +81,7 @@ document.addEventListener("dragstart", ev => {
     if (sideMulti.size) { sideMulti.clear(); applySideMulti(); }
   }
   ev.dataTransfer.setData(MOVE_MIME, JSON.stringify(dragPaths));
-  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.effectAllowed = "copyMove";
   row.classList.add("dragging");
 });
 document.addEventListener("dragover", ev => {
@@ -88,18 +90,19 @@ document.addEventListener("dragover", ev => {
   const target = dropTargetOf(ev);
   if (!target || !canDropInto(dragPaths, target.dir)) { cancelSpring(); return; }  // preventDefault しない = 置けない
   ev.preventDefault();
-  ev.dataTransfer.dropEffect = "move";
+  ev.dataTransfer.dropEffect = isCopyModifier(ev) ? "copy" : "move";
   target.el.classList.add("drop-hover");
   scheduleSpring(target);
 });
 document.addEventListener("dragleave", ev => { if (!ev.relatedTarget) clearDropHover(); });  // ウインドウの外へ出た
 document.addEventListener("drop", ev => {
   if (!isMoveDrag(ev)) return;
-  const target = dropTargetOf(ev), paths = dragPaths;
+  const target = dropTargetOf(ev), paths = dragPaths, copy = isCopyModifier(ev);
   endDrag();
   if (!target || !canDropInto(paths, target.dir)) return;
   ev.preventDefault();
-  moveInto(paths, target.dir);
+  if (copy) copyInto(paths, target.dir);
+  else moveInto(paths, target.dir);
 });
 document.addEventListener("dragend", endDrag);
 
@@ -130,6 +133,26 @@ async function moveInto(paths, destDir) {  // paths を、フォルダ destDir (
     const r = await postJson("/api/file-move", {paths: paths, dest_dir: destDir});
     setStatus(r.message, "success");
     await afterMove(r.moved, destDir);
+  } catch (e) {
+    setStatus(e.message || String(e), "error", true);
+  } finally {
+    moving = false;
+  }
+}
+async function copyInto(paths, destDir) {  // paths を destDir へコピー (元は残る)
+  if (!moveEnabled() || moving || !paths.length) return;
+  if (!leaveEdit()) return;
+  moving = true;
+  try {
+    const r = await postJson("/api/files-copy", {paths: paths, dest_dir: destDir});
+    setStatus(r.message, "success");
+    if (typeof refreshUndoButtonsSafe === "function") refreshUndoButtonsSafe();
+    sideMulti.clear();
+    if (typeof applySideMulti === "function") applySideMulti();
+    entryInfo = {};
+    await loadTree(current, false);
+    if (!currentFile) showDir();
+    else if (typeof updateDiffBtn === "function") updateDiffBtn();
   } catch (e) {
     setStatus(e.message || String(e), "error", true);
   } finally {
