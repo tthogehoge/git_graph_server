@@ -15,9 +15,10 @@ function movedPath(moved, p) {  // 動かしたあとのパス (動かしたフ�
   }
   return p;
 }
-function canDropInto(paths, dir) {  // 自分自身の中へは置けない。全部がもうそこにあるなら、置く意味がない
+function canDropInto(paths, dir, copy) {  // 自分自身の中へは置けない。移動は「全部がもうそこ」なら不可。コピーは同フォルダ可 (名前に copy を付ける)
   if (!paths.length) return false;
   if (paths.some(p => dir === p || dir.startsWith(p + "/"))) return false;
+  if (copy) return true;
   return paths.some(p => parentDir(p) !== dir);
 }
 function dropTargetOf(ev) {
@@ -88,7 +89,7 @@ document.addEventListener("dragover", ev => {
   if (!isMoveDrag(ev)) return;
   clearDropHover();
   const target = dropTargetOf(ev);
-  if (!target || !canDropInto(dragPaths, target.dir)) { cancelSpring(); return; }  // preventDefault しない = 置けない
+  if (!target || !canDropInto(dragPaths, target.dir, isCopyModifier(ev))) { cancelSpring(); return; }  // preventDefault しない = 置けない
   ev.preventDefault();
   ev.dataTransfer.dropEffect = isCopyModifier(ev) ? "copy" : "move";
   target.el.classList.add("drop-hover");
@@ -99,7 +100,7 @@ document.addEventListener("drop", ev => {
   if (!isMoveDrag(ev)) return;
   const target = dropTargetOf(ev), paths = dragPaths, copy = isCopyModifier(ev);
   endDrag();
-  if (!target || !canDropInto(paths, target.dir)) return;
+  if (!target || !canDropInto(paths, target.dir, copy)) return;
   ev.preventDefault();
   if (copy) copyInto(paths, target.dir);
   else moveInto(paths, target.dir);

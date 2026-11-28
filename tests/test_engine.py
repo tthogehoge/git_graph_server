@@ -271,9 +271,15 @@ class EngineTests(unittest.TestCase):
                          [("a.txt", "dest/a.txt"), ("u.txt", "dest/u.txt")])
         self.assertEqual((self.read("a.txt"), self.read("dest/a.txt")), ("a\n", "a\n"))
         self.assertEqual((self.read("u.txt"), self.read("dest/u.txt")), ("u\n", "u\n"))
-        with self.assertRaises(UserError) as cm:
-            self.copy_many(["a.txt"], "dest")
-        self.assertEqual(cm.exception.key, "move_exists")
+        # 同名があるときは ' - copy' を付ける。同じフォルダへのコピーも可
+        r2 = self.copy_many(["a.txt"], "dest")
+        self.assertEqual(r2["copied"][0]["dest"], "dest/a - copy.txt")
+        self.assertEqual(self.read("dest/a - copy.txt"), "a\n")
+        r3 = self.copy_many(["a.txt"], "")  # ルート = 元と同じフォルダ
+        self.assertEqual(r3["copied"][0]["dest"], "a - copy.txt")
+        self.assertEqual(self.read("a - copy.txt"), "a\n")
+        r4 = self.copy_many(["a.txt"], "dest")
+        self.assertEqual(r4["copied"][0]["dest"], "dest/a - copy (2).txt")
 
 
     def test_move_many_into_a_directory_is_one_undoable_operation(self):

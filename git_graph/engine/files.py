@@ -313,12 +313,50 @@ def _remove_copied(target):
         pass
 
 
+def _split_basename(name):
+    """名前と拡張子に分ける。先頭が '.' の隠しファイルは全体を名前とみなす。"""
+    if name.startswith(".") and name.count(".") == 1:
+        return name, ""
+    stem, ext = os.path.splitext(name)
+    return stem, ext
+
+
+def _unique_copy_dest(basename, dest_dir, taken):
+    """dest_dir 配下で、basename が使えなければ Windows 風に ' - copy' / ' - copy (n)' を付けたパスを返す。
+    taken: この操作で既に決めたコピー先 (衝突回避)。"""
+    prefix = (dest_dir + "/") if dest_dir else ""
+
+    def full(name):
+        return prefix + name
+
+    def free(path):
+        return path not in taken and not os.path.lexists(worktree_target(path))
+
+    first = full(basename)
+    if free(first):
+        return first
+    stem, ext = _split_basename(basename)
+    n = 1
+    while True:
+        if n == 1:
+            name = f"{stem} - copy{ext}"
+        else:
+            name = f"{stem} - copy ({n}){ext}"
+        path = full(name)
+        if free(path):
+            return path
+        n += 1
+        if n > 10000:
+            raise UserError("move_name_conflict", name=basename)
+
+
 @operation("files_copy", touches_worktree=True,
            detail=lambda paths, dest_dir, *_, **__: f"{len(paths)} \u2192 {dest_dir or '/'}" if isinstance(paths, list) and isinstance(dest_dir, str) else "")
 def copy_paths(paths, dest_dir):
-    """作業ツリーのファイル / ディレクトリを、まとめて 1 つのディレクトリ (dest_dir。"" はルート。無ければ作る) の中へ、名前はそのままでコピーする。
-    移動と違い、元は残る。全部を先に確かめてからコピーし、途中で失敗したら作った分を消す。どれかのコピー先に何かあれば、何もせずエラー。
-    祖先と子孫の両方を渡したときは、子孫は祖先と一緒にコピーされる (個別にはコピーしない)。もう dest_dir の中に同じ名前があるものはエラー。
+    """作業ツリーのファイル / ディレクトリを、まとめて 1 つのディレクトリ (dest_dir。"" はルート。無ければ作る) の中へコピーする。
+    移動と違い、元は残る。同じフォルダへのコピーも可。コピー先に同名があれば Windows 風に
+    '名前 - copy.ext' / '名前 - copy (2).ext' のようにリネームする。
+    祖先と子孫の両方を渡したときは、子孫は祖先と一緒にコピーされる。途中失敗時は作った分を消す。
     戻り値: {"copied": [{"src", "dest"}], "dest_dir"}。"""
     if not state.WIP_ENABLED:
         raise UserError("wip_disabled")
@@ -336,25 +374,22 @@ def copy_paths(paths, dest_dir):
             srcs.append(p)
     srcs = [p for p in srcs if not any(q != p and p.startswith(q + "/") for q in srcs)]
     plans = []
+    taken = set()
     for src in srcs:
-        dest = (dest_dir + "/" if dest_dir else "") + src.rsplit("/", 1)[-1]
-        if src == dest:
-            continue
         if dest_dir == src or dest_dir.startswith(src + "/"):
             raise UserError("move_into_self")
+        basename = src.rsplit("/", 1)[-1]
+        dest = _unique_copy_dest(basename, dest_dir, taken)
+        taken.add(dest)
         plans.append((src, dest))
     if not plans:
         raise UserError("move_same")
-    seen = set()
-    for src, dest in plans:
-        if dest in seen:
-            raise UserError("move_name_conflict", name=dest.rsplit("/", 1)[-1])
-        seen.add(dest)
     targets = []
     for src, dest in plans:
         src_target, dest_target = worktree_target(src), worktree_target(dest)
         if not os.path.lexists(src_target):
             raise UserError("move_missing", path=src)
+        # _unique_copy_dest で空きを確認済みだが、競合レースに備えて再確認
         if os.path.lexists(dest_target):
             raise UserError("move_exists", path=dest)
         targets.append((src, dest, src_target, dest_target))
