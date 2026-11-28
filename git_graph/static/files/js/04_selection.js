@@ -70,8 +70,6 @@ function updateFileTreeMenu() {
   const ftmReset = document.getElementById("ftmReset");
   const ftmCheckout = document.getElementById("ftmCheckout");
   const ftmDelete = document.getElementById("ftmDelete");
-  const ftmRm = document.getElementById("ftmRm");
-  const ftmRmCached = document.getElementById("ftmRmCached");
   const ftmMove = document.getElementById("ftmMove");
   const ftmNewFile = document.getElementById("ftmNewFile");
   const ftmNewDir = document.getElementById("ftmNewDir");
@@ -80,8 +78,6 @@ function updateFileTreeMenu() {
   if (ftmReset) ftmReset.disabled = !(canEdit && plan.unstage_paths.length);
   if (ftmCheckout) ftmCheckout.disabled = !(canEdit && discardablePaths().length);
   if (ftmDelete) ftmDelete.disabled = !(canEdit && paths.length);
-  if (ftmRm) ftmRm.disabled = !(canEdit && paths.length && paths.some(p => !isUntrackedEntry(p)));
-  if (ftmRmCached) ftmRmCached.disabled = !(canEdit && paths.length && paths.some(p => !isUntrackedEntry(p)));
   if (ftmMove) ftmMove.disabled = !moveEnabled() || !paths.length;
   // 新規は、いまの右ペインのディレクトリ (または選んだフォルダ) に作る。ログは単一パスのとき
   if (ftmNewFile) ftmNewFile.disabled = !(canEdit && isWip);
@@ -429,7 +425,7 @@ function contextCreateFile() {
 (function bindFileTreeMenu() {
   const tips = {
     ftmAdd: "tip_git_add", ftmReset: "tip_git_reset", ftmCheckout: "tip_git_checkout_files",
-    ftmDelete: "tip_files_delete", ftmRm: "tip_rm_selected", ftmRmCached: "tip_rm_cached_selected", ftmMove: "tip_sel_move",
+    ftmDelete: "tip_files_delete", ftmMove: "tip_sel_move",
     ftmNewFile: "tip_create_file", ftmNewDir: "tip_create_dir", ftmLog: "log"
   };
   Object.keys(tips).forEach(id => {
@@ -444,8 +440,6 @@ function contextCreateFile() {
   on("ftmReset", doSelResetOnly);
   on("ftmCheckout", doSelDiscard);
   on("ftmDelete", doSelDelete);
-  on("ftmRm", () => doSelRm(false));
-  on("ftmRmCached", () => doSelRm(true));
   on("ftmMove", () => { if (typeof promptMoveSelection === "function") promptMoveSelection(); });
   on("ftmNewFile", contextCreateFile);
   on("ftmNewDir", contextCreateDir);
