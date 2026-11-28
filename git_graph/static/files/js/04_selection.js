@@ -339,15 +339,26 @@ function doSelLog() {
   if (paths.length !== 1) return;
   const path = paths[0];
   const e = entryInfo[path] || {};
+  const side = typeof sideRow === "function" ? sideRow(path) : null;
+  const dirRow = content.querySelector('tr.dir-log-row[data-path="' + CSS.escape(path) + '"]');
+  const isTree = e.type === "tree" || (side && side.dataset.type === "tree") || (dirRow && dirRow.dataset.type === "tree");
   closeFileTreeMenu();
-  if (e.type === "tree" || (sideRow(path) && sideRow(path).dataset.type === "tree")) {
-    if (typeof openDir === "function") openDir(path);
-    if (typeof openDirLog === "function") openDirLog();
-    else if (dirLogBtn) dirLogBtn.click();
-  } else {
-    if (typeof loadFile === "function") loadFile(path, true);
-    if (fileLogBtn) fileLogBtn.click();
+  if (isTree) {
+    // openDir は loadTree(...).then(showDir) なので、直後に openDirLog すると showDir がログを上書きする。
+    // ディレクトリを合わせてからログだけ出す (showDir は呼ばない)。
+    if (!leaveEdit()) return;
+    showFilePane();
+    if (currentFile) clearFile();
+    const showLog = () => {
+      if (typeof openDirLog === "function") openDirLog();
+      else if (dirLogBtn) dirLogBtn.click();
+    };
+    if (current === path) { showLog(); return; }
+    loadTree(path, true, {navOnly: true}).then(showLog);
+    return;
   }
+  if (typeof loadFile === "function") loadFile(path, true);
+  if (fileLogBtn) fileLogBtn.click();
 }
 function contextCreateDir() {
   const paths = selectedActionPaths();

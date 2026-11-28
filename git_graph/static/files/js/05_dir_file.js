@@ -129,7 +129,14 @@ function showDirLog(all) {  // ファイルを開いていないとき、この�
   showLogList(path, () => seq === dirLogSeq && !currentFile && dirLogOn && !commitLogOn);
 }
 function openDirLogView(all) {  // 「このディレクトリのログ」「ログ」: 履歴に積んで出す (ブラウザーの戻るで一覧に戻れる)。ログ同士の切り替えは履歴を積み増さない
-  if (currentFile || !logHash() || (dirLogOn && !!all === commitLogOn)) return;
+  if (currentFile || !logHash()) return;
+  // 既に同じ種類のログ表示でも、current が変わっていれば内容を出し直す
+  if (dirLogOn && !!all === commitLogOn) {
+    const state = {path: current, dirlog: true, viaPush: true};
+    history.replaceState(state, "", pageUrl(current, "", "", all ? "clog" : true));
+    showDirLog(all);
+    return;
+  }
   const state = {path: current, dirlog: true, viaPush: true}, url = pageUrl(current, "", "", all ? "clog" : true);
   if (dirLogOn) history.replaceState(state, "", url); else history.pushState(state, "", url);
   showDirLog(all);
