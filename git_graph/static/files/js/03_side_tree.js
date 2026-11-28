@@ -22,13 +22,11 @@ function sideVisibleDirs() {  // 読むディレクトリ: ルートと、祖先
 function sideRowHtml(e, p, depth, open) {
   const isDir = e.type === "tree";
   const size = e.size === null ? "" : e.size.toLocaleString() + " B";
-  const state = treeCheckState(p);
-  const ck = wipSelectionEnabled() ? '<input type="checkbox" class="ck" data-kind="tree" data-path="' + esc(p) + '" aria-label="' + esc(p) + '"' + (state.checked ? " checked" : "") + '>' : "";
   const twisty = '<span class="twisty" aria-hidden="true">' + (isDir ? (open ? "▾" : "▸") : "") + '</span>';
   const label = t("open_in_right_pane");
   const openBtn = isDir ? '<button type="button" class="open-right" title="' + esc(label) + '" aria-label="' + esc(label) + '">↗</button>' : "";
   return '<div class="entry' + (sideMulti.has(p) ? " multi" : "") + '" data-type="' + e.type + '" data-path="' + esc(p) + '" data-depth="' + depth + '" style="padding-left:' +
-    (SIDE_PAD + depth * SIDE_INDENT) + 'px"' + (moveEnabled() ? ' draggable="true"' : "") + entryTip(e) + '>' + twisty + ck + '<span>' + entryIcon(e) + ' <span class="bd">' +
+    (SIDE_PAD + depth * SIDE_INDENT) + 'px"' + (moveEnabled() ? ' draggable="true"' : "") + entryTip(e) + '>' + twisty + '<span>' + entryIcon(e) + ' <span class="bd">' +
     statusBadge(e, p) + '</span>' + esc(e.name) + submoduleBadge(e) + '</span>' + openBtn + '<span class="size">' + size + '</span></div>';
 }
 function sideNoteHtml(depth, text) {  // 「読み込み中」「空」の行 (キーボードの対象にはしない)
@@ -72,8 +70,6 @@ function markSideTree(force) {  // 右ペインで開いているフォルダ (.
   }
 }
 function afterSideRender(keepPath) {
-  bindSelectionChecks(list);
-  syncTreeCheckBoxes();
   pruneSideMulti();
   const keep = keepPath ? sideRow(keepPath) : null;
   if (keep) selectEntry(keep, true);
@@ -102,14 +98,12 @@ function patchSideDir(path) {  // 1 つのフォルダの子の行だけを入�
     const rows = sideData.has(path) ? (sideData.get(path).length ? sideRowsHtml(path, depth + 1) : sideNoteHtml(depth + 1, t("empty_directory"))) : sideNoteHtml(depth + 1, t("loading"));
     row.insertAdjacentHTML("afterend", rows);
   }
-  bindSelectionChecks(list);
-  syncTreeCheckBoxes();
   pruneSideMulti();
   markSideTree();
   updateSelBar();
 }
 
-// 展開しているディレクトリを全部読み直して、作り直す (変更の印・チェックの状態を、いまの作業ツリーに合わせる)
+// 展開しているディレクトリを全部読み直して、作り直す (変更の印を、いまの作業ツリーに合わせる)
 function refreshSideTree() {
   const seq = ++sideSeq;
   return Promise.all(sideVisibleDirs().map(d =>
@@ -146,7 +140,7 @@ function toggleSideDir(path) {  // フォルダの展開 / 折りたたみ。右
 // ---- クリック: フォルダは展開 / 折りたたみ、ファイルは右ペインに開く。アイコン: 右ペインで開く。Ctrl / ⌘ + クリック: 選択に加える / 外す。Shift + クリック: 範囲を選ぶ ----
 list.addEventListener("click", ev => {
   const row = ev.target.closest(".entry");
-  if (!row || ev.target.closest("input.ck")) return;
+  if (!row) return;
   const path = row.dataset.path, type = row.dataset.type;
   if (ev.target.closest("button.open-right")) {
     ev.stopPropagation();

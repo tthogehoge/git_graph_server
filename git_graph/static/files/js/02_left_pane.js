@@ -65,16 +65,8 @@ function wipFilesChanged(files, status) {  // WIP パネルの一覧と状態が
     ...(status.unstaged || []).map(f => Object.assign({wip: "unstaged"}, f)),
     ...(status.untracked || []).map(f => Object.assign({wip: "untracked"}, f)),
   ] : files;
-  if (!stageDirty) stageOverrides.clear();
-  [...stageOverrides].forEach(([key, value]) => {
-    if (!key.startsWith("tree\0")) return;
-    const path = key.slice(5);
-    const matches = wipStatusFiles.filter(f => (f.path === path || f.path.startsWith(path + "/")) && f.wip !== "conflict");
-    if (!matches.length) return;
-    matches.forEach(f => stageOverrides.set(stageKey(f.wip, f.path), value));
-    stageOverrides.delete(key);
-  });
-  syncTreeCheckBoxes();
+  stageOverrides.clear();
+  stageDirty = false;
   updateDiffBtn();
   markWipCurrent();
   // status が後から届いても、変更ファイル一覧を必ず描き直す (積集合待ちで空のまま残さない)
@@ -83,59 +75,6 @@ function wipFilesChanged(files, status) {  // WIP パネルの一覧と状態が
 function wipStatusForPath(path) {
   const same = wipStatusFiles.filter(f => f.path === path);
   return ["conflict", "unstaged", "untracked", "staged", "amend"].map(k => same.find(f => f.wip === k)).find(Boolean);
-}
-function stageKey(kind, path) { return kind + "\0" + path; }
-function desiredStageChecked(kind, path) {
-  const key = stageKey(kind, path);
-  if (stageOverrides.has(key)) return stageOverrides.get(key);
-  let match = null;
-  stageOverrides.forEach((value, treeKey) => {
-    if (!treeKey.startsWith("tree\0")) return;
-    const treePath = treeKey.slice(5);
-    if ((path === treePath || path.startsWith(treePath + "/")) && (!match || treePath.length > match.path.length))
-      match = {path: treePath, value: value};
-  });
-  return match ? match.value : kind === "staged";
-}
-function setStageChecked(kind, path, value) {
-  if (kind === "tree") {
-    const matches = wipStatusFiles.filter(f => (f.path === path || f.path.startsWith(path + "/")) && f.wip !== "conflict");
-    if (matches.length) {
-      matches.forEach(f => stageOverrides.set(stageKey(f.wip, f.path), value));
-      stageDirty = true;
-      return;
-    }
-  }
-  stageOverrides.set(stageKey(kind, path), value);
-  stageDirty = true;
-}
-function stageKindsForPath(path) {
-  const kinds = [...new Set(wipStatusFiles.filter(f => f.path === path).map(f => f.wip))];
-  if (kinds.length) return kinds;
-  const e = entryInfo[path] || {}, xy = e.xy || "";
-  if (xy === "??") return ["untracked"];
-  if (xy.includes("U")) return ["conflict"];
-  const result = [];
-  if (xy[0] && xy[0] !== " ") result.push("staged");
-  if (xy[1] && xy[1] !== " ") result.push("unstaged");
-  return result;
-}
-function treeCheckState(path) {
-  const treeKey = stageKey("tree", path);
-  if (stageOverrides.has(treeKey)) return {checked: stageOverrides.get(treeKey), indeterminate: false};
-  const statuses = wipStatusFiles.filter(f => f.path === path || f.path.startsWith(path + "/"));
-  const values = statuses.length
-    ? statuses.filter(f => f.wip !== "conflict").map(f => desiredStageChecked(f.wip, f.path))
-    : stageKindsForPath(path).filter(k => k !== "conflict").map(k => desiredStageChecked(k, path));
-  const checked = values.length > 0 && values.every(Boolean);
-  return {checked: checked, indeterminate: values.some(Boolean) && !checked};
-}
-function syncTreeCheckBoxes() {
-  list.querySelectorAll('input.ck[data-kind="tree"]').forEach(c => {
-    const state = treeCheckState(c.dataset.path);
-    c.checked = state.checked;
-    c.indeterminate = state.indeterminate;
-  });
 }
 function renderWipChanges() {
   // 表示の正は /api/status の分類 (staged/unstaged/...)。compare は行数表示の補完に使う。
@@ -158,13 +97,8 @@ function renderWipChanges() {
       const group = statusFiles.filter(f => f.wip === kind)
         .map(f => Object.assign({}, changes.get(f.path) || {}, f, {wip: kind}));
       if (!group.length) return;
-      const check = f => '<td class="fk"><input type="checkbox" class="ck" data-kind="' + esc(f.wip) + '" data-path="' + esc(f.path) +
-        '" aria-label="' + esc(f.path) + '"' + (desiredStageChecked(f.wip, f.path) ? " checked" : "") +
-        (f.wip === "conflict" ? " disabled" : "") + "></td>";
-      const all = kind === "conflict" ? "" : '<input type="checkbox" class="changeall" data-kind="' + kind +
-        '" title="' + esc(t("select_all")) + '"> ';
-      body += '<h3>' + all + esc(t(labels[kind])) + " (" + group.length + ")</h3>" +
-        WipPanel.filesTable(ctx, group, 0, {t: t, check: check});
+      body += "<h3>" + esc(t(labels[kind])) + " (" + group.length + ")</h3>" +
+        WipPanel.filesTable(ctx, group, 0, {t: t});
     });
     changesEl.innerHTML = body || '<p class="hint">' + esc(t("no_changed_files")) + "</p>";
   } else {
@@ -175,7 +109,6 @@ function renderWipChanges() {
     });
     changesEl.innerHTML = WipPanel.filesTable(ctx, files, 0, {t: t});
   }
-  bindSelectionChecks(changesEl);
   updateSelBar();
   updateDiffBtn();
   markWipCurrent();

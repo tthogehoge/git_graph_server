@@ -1,87 +1,66 @@
 /* ---- files/04_selection.js ---- */
-// ---- 左ペインでチェックしたファイル・ディレクトリのステージ状態 (作業ツリーの表示だけ) ----
+// ---- 左ペインの multi 選択 (Ctrl / Shift + クリック) に対するステージ / rm / 移動 / コミット ----
+// ステージ用チェックボックスは廃止。ステージ状態はバッジで分かる。選択はこの multi に統一する。
 selBar.hidden = !wipSelectionEnabled();
 function setSelMsg(text, ok) { setStatus(text || "", ok === false ? "error" : (ok === true ? "success" : "info"), ok === false); }
+
+/** 操作対象のパス。sideMulti があればそれ、無ければキーボードで選んでいる行 (ルート以外) */
+function selectedActionPaths() {
+  const paths = new Set(sideMulti);
+  if (!paths.size && selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root")) {
+    const p = selectedEntry.dataset.path;
+    if (p !== undefined && p !== null) paths.add(p);
+  }
+  return [...paths].filter(p => p !== "").sort();
+}
+
 function stagePlan() {
+  // 選んだパスについて: 未ステージ / 未追跡 → git add、ステージ済み → git reset (unstage)
+  const paths = selectedActionPaths();
   const stage = new Set(), unstage = new Set();
-  wipStatusFiles.forEach(f => {
-    if (f.wip === "conflict") return;
-    const checked = desiredStageChecked(f.wip, f.path);
-    if (f.wip === "staged" && !checked) unstage.add(f.path);
-    else if ((f.wip === "unstaged" || f.wip === "untracked") && checked) stage.add(f.path);
-  });
-  stageOverrides.forEach((checked, key) => {
-    const split = key.indexOf("\0"), kind = key.slice(0, split), path = key.slice(split + 1);
-    if (kind !== "tree") return;
+  paths.forEach(path => {
     const matches = wipStatusFiles.filter(f => f.path === path || f.path.startsWith(path + "/"));
-    matches.forEach(f => { stage.delete(f.path); unstage.delete(f.path); });
-    if (checked && matches.some(f => f.wip === "unstaged" || f.wip === "untracked")) stage.add(path);
-    else if (!checked && matches.some(f => f.wip === "staged")) unstage.add(path);
+    if (matches.length) {
+      matches.forEach(f => {
+        if (f.wip === "conflict") return;
+        if (f.wip === "staged") unstage.add(f.path);
+        else if (f.wip === "unstaged" || f.wip === "untracked") stage.add(f.path);
+      });
+    } else {
+      // 変更のない追跡中のファイル / ディレクトリ: 選んだらステージ対象にしない (add する物が無い)
+      // ディレクトリ配下に変更がある場合は上で matches に入る
+    }
   });
   stage.forEach(path => unstage.delete(path));
   return {stage_paths: [...stage].sort(), unstage_paths: [...unstage].sort()};
 }
-function checkedStagePaths() {  // チェックしたパス。変更のあるファイルは状態ごとの選択から、変更のない追跡中のファイル / ディレクトリは左ペインのチェック (tree) から
-  const out = new Set(wipStatusFiles.filter(f => f.wip !== "conflict" && desiredStageChecked(f.wip, f.path)).map(f => f.path));
-  stageOverrides.forEach((checked, key) => {
-    if (!checked || !key.startsWith("tree\0")) return;
-    const path = key.slice(5);
-    if (wipStatusFiles.some(f => f.path === path || f.path.startsWith(path + "/"))) return;  // 変更のあるものは、上の個別の選択で決まる
-    out.add(path);
-  });
-  return [...out];
+
+function checkedStagePaths() {
+  // rm / rm --cached の対象 = 選んだパス (未追跡は別途弾く)
+  return selectedActionPaths();
 }
-function setStageFromBox(c, checked) {
-  if (c.dataset.kind === "tree") {
-    const path = c.dataset.path, matches = wipStatusFiles.filter(f => f.path === path || f.path.startsWith(path + "/"));
-    if (matches.length) matches.forEach(f => { if (f.wip !== "conflict") setStageChecked(f.wip, f.path, checked); });
-    else setStageChecked("tree", path, checked);
-  } else setStageChecked(c.dataset.kind, c.dataset.path, checked);
-  syncTreeCheckBoxes();
-}
-function bindSelectionChecks(root) {
-  root.querySelectorAll("input.ck").forEach(c => {
-    c.onclick = ev => ev.stopPropagation();
-    c.onchange = () => { setStageFromBox(c, c.checked); updateSelBar(); };
-  });
-  root.querySelectorAll("input.changeall").forEach(all => {
-    all.onchange = () => {
-      root.querySelectorAll("input.ck").forEach(c => {
-        if (c.dataset.kind !== all.dataset.kind || c.disabled) return;
-        c.checked = all.checked;
-        setStageFromBox(c, all.checked);
-      });
-      updateSelBar();
-    };
-  });
-}
-function syncChangeGroupChecks() {
-  changesEl.querySelectorAll("input.changeall").forEach(all => {
-    const boxes = [...changesEl.querySelectorAll("input.ck")].filter(c => c.dataset.kind === all.dataset.kind && !c.disabled);
-    const checked = boxes.filter(c => c.checked).length;
-    all.disabled = boxes.length === 0;
-    all.checked = boxes.length > 0 && checked === boxes.length;
-    all.indeterminate = checked > 0 && checked < boxes.length;
-  });
-}
+
 function updateSelBar() {
   const plan = stagePlan(), n = new Set(plan.stage_paths.concat(plan.unstage_paths)).size;
   const rmCount = checkedStagePaths().length;
-  syncChangeGroupChecks();
   selAddBtn.disabled = !n;
   selRmBtn.disabled = selRmCachedBtn.disabled = !rmCount;
-  selMoveBtn.disabled = !moveEnabled();  // 対象 (左のツリーで選んだ行) が無いときは、押すと案内を出す
+  selMoveBtn.disabled = !moveEnabled();  // 対象が無いときは、押すと案内を出す
   selCommitBtn.disabled = !wipSelectionEnabled();
 }
-function wipPanelChecks() {  // 左ペインのチェック状態を、コミット画面の WipPanel の sel「kind\0path」→ 真偽値 にする (競合の欄は左ペインでは選べないので、コミット画面の既定に任せる)
+
+function wipPanelChecks() {
+  // 選んだパスをコミット画面のチェックとして渡す (選んだ staged/unstaged/untracked をオン)
   const out = {};
+  const paths = new Set(selectedActionPaths());
   wipStatusFiles.forEach(f => {
     if (f.wip === "conflict") return;
-    out[f.wip + "\0" + f.path] = desiredStageChecked(f.wip, f.path);
+    const on = paths.has(f.path) || [...paths].some(p => f.path.startsWith(p + "/"));
+    out[f.wip + "\0" + f.path] = on;
   });
   return out;
 }
-selCommitBtn.onclick = () => {  // チェック状態を反映してコミット画面 (WIP のコミットフォーム) を開く
+selCommitBtn.onclick = () => {  // 選択を反映してコミット画面 (WIP のコミットフォーム) を開く
   if (!isWip || !wipSelectionEnabled() || !wipCommitPanel) return;
   wipCommitPanel.setChecks(wipPanelChecks());
   if (wipCommitView.hidden) openWipCommit();
