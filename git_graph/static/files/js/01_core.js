@@ -8,6 +8,13 @@ const PROJECT_DOCUMENT_TITLE = document.title.slice(0, document.title.length - t
 function setDocumentTitle(label) {
   document.title = PROJECT_DOCUMENT_TITLE + " - " + (label || t("file_view"));
 }
+/** 書き込み操作のあと、メニューバーの元に戻す / やり直しを更新する */
+function refreshUndoButtonsSafe() {
+  if (typeof window.refreshUndoButtons === "function") {
+    return window.refreshUndoButtons().catch(() => {});
+  }
+  return Promise.resolve();
+}
 
 const qs = new URLSearchParams(location.search), hash = qs.get("hash"), fileViewTab = qs.get("file_view") === "1";
 const compareFrom = qs.get("dfrom") || "", compareTo = qs.get("dto") || "";

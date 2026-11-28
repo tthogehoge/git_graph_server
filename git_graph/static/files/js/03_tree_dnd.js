@@ -98,6 +98,7 @@ document.addEventListener("dragend", endDrag);
 
 // 動かしたあと: 開いているファイル / フォルダと、左のツリーの展開を、新しいパスに合わせて読み直す。revealDir: 左のツリーで見せるフォルダ
 async function afterMove(moved, revealDir) {
+  refreshUndoButtonsSafe();
   const nf = currentFile ? movedPath(moved, currentFile) : "";
   const nc = nf ? parentDir(nf) : movedPath(moved, current);
   const expanded = [...sideExpanded].map(p => movedPath(moved, p));

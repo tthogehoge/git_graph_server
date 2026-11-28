@@ -297,6 +297,7 @@ function bindMarkdownTaskCheckboxes(root, r, src) {
           r.sha = saved.sha;
           if (fileData !== r || currentFile !== path) return;
           setFileMsg(saved.message, true);
+          refreshUndoButtonsSafe();
           loadTree(current, false).then(updateDiffBtn).catch(e => setFileMsg(e.message, false));
         })
         .catch(e => {

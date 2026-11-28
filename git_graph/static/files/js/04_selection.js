@@ -115,7 +115,11 @@ function runSel(url, body, onDone) {
   setSelMsg(t("wip_execute"), true);
   fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
     .then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }))
-    .then(r => { stageOverrides.clear(); stageDirty = false; setSelMsg(r.message, true); return onDone(r, wasEditing); })
+    .then(r => {
+      stageOverrides.clear(); stageDirty = false; setSelMsg(r.message, true);
+      refreshUndoButtonsSafe();
+      return onDone(r, wasEditing);
+    })
     .catch(e => setSelMsg(e.message, false))
     .finally(updateSelBar);
 }
@@ -157,6 +161,7 @@ function doRm(cached) {  // git rm / git rm --cached。変更のあるファイ�
     .then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }))
     .then(r => {
       entryInfo = {};  // 一覧を読み直す (ステージされた削除や、未追跡になったことを反映する)
+      refreshUndoButtonsSafe();
       return loadTree(current, false).then(() => {
         if (cached) { updateDiffBtn(); setFileMsg(r.message, true); }
         else { clearFile(); showDir(); setFileMsg(r.message, true); }

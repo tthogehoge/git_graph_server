@@ -25,8 +25,7 @@ const refsReady = refreshRefLabels();  // ページを開いたときに 1 回�
 window.refreshFilesState = function () {
   const opts = arguments[0];
   if (typeof window.invalidateMenubarRefLabels === "function") window.invalidateMenubarRefLabels();
-  const undoUpdate = typeof window.refreshUndoButtons === "function"
-    ? window.refreshUndoButtons().catch(() => {}) : Promise.resolve();
+  const undoUpdate = refreshUndoButtonsSafe();
   return Promise.all([refreshRefLabels(), undoUpdate]).then(() => {
     if (!isWip) return;
     // 作業ツリー表示中は HEAD が動いていることがあるので、ツリーと左上のコミット情報を読み直す
@@ -300,6 +299,7 @@ fileUploadBtn.onclick = () => {  // ファイルを選んで、その内容で�
       });
       if (!r.ok) throw new Error(await r.text() || r.status);
       setFileMsg((await r.json()).message, true);
+      refreshUndoButtonsSafe();
       await loadTree(current, false);  // 変更の印を作り直す
       if (typeof loadWipChanges === "function") loadWipChanges();
       if (currentFile && (currentView === "" || currentView === "content")) loadFile(currentFile, false);  // 表示中なら内容を作り直す
@@ -349,6 +349,7 @@ async function promptCreateEntry(kind) {
   try {
     const r = await postJson(url, {path: path});
     setFileMsg(r.message || t(kind === "dir" ? "create_dir_done" : "create_file_done", {path: path}), true);
+    refreshUndoButtonsSafe();
     await loadTree(current, false);
     if (typeof loadWipChanges === "function") loadWipChanges();
     if (kind === "dir") openDir(path);
@@ -487,6 +488,7 @@ async function uploadDroppedFiles(fileList) {
   }
   await loadTree(current, false);
   if (typeof loadWipChanges === "function") loadWipChanges();
+  if (okN) refreshUndoButtonsSafe();
   if (errMsg) setStatus(t("upload_failed", {error: errMsg}), "error", true);
   else if (okN) setStatus(skipN ? t("upload_done_skip", {n: okN, skip: skipN}) : t("upload_done", {n: okN}), "success");
   else setStatus(t("upload_none"), "error", true);
