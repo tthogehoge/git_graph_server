@@ -1,7 +1,7 @@
 /* ---- files/03_tree_dnd.js ---- */
 // ---- 作業ツリーのファイル / フォルダの移動: ドラッグ&ドロップ (左のツリー・右の一覧のどれからどれへも) と、選んだ行をまとめて (「移動…」) ----
 // ドラッグできるのは、左のツリーの行 (Ctrl / Shift + クリックで選んだ行は、まとめて) と、右の一覧の行。
-// 置けるのは、フォルダの行 (左のルートの行も) / 右ペインの上のパンくずのフォルダ / 右ペインの一覧のあき (いま開いているフォルダ)。
+// 置けるのは、フォルダの行 (左のルートの行も) / ファイルの行 (同じ親フォルダへ) / 右ペインの上のパンくずのフォルダ / 右ペインの一覧のあき (いま開いているフォルダ)。
 // 閉じたフォルダの上にしばらくいると、そのフォルダが開く。移すのは /api/file-move (追跡中なら git mv。元に戻す・やり直しの履歴に積まれる)。
 const MOVE_MIME = "application/x-git-graph-move";  // 内部のドラッグの印 (OS からのファイルのドロップは、アップロード側の処理)
 let dragPaths = null;  // ドラッグ中のパス (dragover の間は、データを読めないので、ここに持つ)
@@ -24,12 +24,19 @@ function dropTargetOf(ev) {
   const el = ev.target;
   if (!el || !el.closest) return null;
   const side = el.closest("#list .entry");
-  if (side) return side.dataset.type === "tree" ? {dir: side.dataset.path, el: side} : null;
+  if (side) {
+    // フォルダ行: その中へ。ファイル行: 同じ親フォルダへ (兄弟として置く)
+    if (side.dataset.type === "tree") return {dir: side.dataset.path, el: side};
+    const path = side.dataset.path || "";
+    return {dir: parentDir(path), el: side};
+  }
   const crumb = el.closest("#title a[data-dir]");
   if (crumb) return {dir: crumb.dataset.dir, el: crumb};
-  if (!currentFile && !dirLogOn && content.contains(el)) {  // 右ペインの一覧: フォルダの行ならそのフォルダ、それ以外は、いま開いているフォルダ
+  if (!currentFile && !dirLogOn && content.contains(el)) {
+    // 右ペインの一覧: フォルダ行はその中へ、ファイル行は同じ親 (いまのディレクトリ)、空きはいまのディレクトリ
     const row = el.closest("tr.dir-log-row");
     if (row && row.dataset.type === "tree") return {dir: row.dataset.path, el: row};
+    if (row) return {dir: parentDir(row.dataset.path || "") || current, el: row};
     return {dir: current, el: content};
   }
   return null;
