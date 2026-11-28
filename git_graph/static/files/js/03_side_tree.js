@@ -57,6 +57,7 @@ function pruneSideMulti() {  // 見えている行だけ、選択に残す (折�
 }
 function applySideMulti() {
   list.querySelectorAll(".entry").forEach(e => e.classList.toggle("multi", !e.classList.contains("root") && sideMulti.has(e.dataset.path)));
+  if (typeof syncDirLogMulti === "function") syncDirLogMulti();
   updateSelBar();
 }
 function markSideTree(force) {  // 右ペインで開いているフォルダ (.opened) と、開いているファイルの行 (.selected) の印

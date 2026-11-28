@@ -94,6 +94,7 @@ function showDir() {  // ファイルを開いていないとき、ディレク�
   entries.forEach(e => { byName[e.name] = e; });
   const rowOf = {};
   content.querySelectorAll("tr.dir-log-row").forEach(row => { rowOf[row.dataset.name] = row; });
+  if (typeof syncDirLogMulti === "function") syncDirLogMulti();
   const fill = (name, c) => {
     const row = rowOf[name];
     if (row) row.innerHTML = dirNameCell(byName[name], row.dataset.path) + dirLogCells(c);

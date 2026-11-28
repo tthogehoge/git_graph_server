@@ -124,7 +124,7 @@ function openEntry(path, type) { return type === "change" ? openChange(path) : t
 let selectedEntry = null;
 function selectEntry(el, keepScroll) {  // keepScroll はタブ切替など、ユーザーが覚えているスクロール位置を動かしたくないときに使う
   // 再描画や同一パスの複数行（staged/unstaged）などで複数に .selected が付くのを防ぐ
-  document.querySelectorAll("#list .entry.selected, #changes .entry.selected, #changes tr.frow.selected").forEach(e => e.classList.remove("selected"));
+  document.querySelectorAll("#list .entry.selected, #changes .entry.selected, #changes tr.frow.selected, #content tr.dir-log-row.selected").forEach(e => e.classList.remove("selected"));
   selectedEntry = el || null;
   if (selectedEntry) {
     selectedEntry.classList.add("selected");

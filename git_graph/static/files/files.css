@@ -102,6 +102,9 @@
   table.dir-log tr:hover td { background: #eef; }
   table.dir-log th { text-align: left; font-weight: normal; color: #666; padding: 4px 6px; border-bottom: 1px solid #ccc; white-space: nowrap; }
   table.dir-log tr.dir-log-row { cursor: pointer; }
+  table.dir-log tr.dir-log-row.selected td { background: #d0e3ff; }
+  table.dir-log tr.dir-log-row.multi td { background: #cfe4ff; }
+  table.dir-log tr.dir-log-row.selected.multi td { background: #c5d4f7; }
   table.dir-log .dir-name { width: 28%; min-width: 8em; }
   table.dir-log td.dir-name { font-family: monospace; word-break: break-all; }
   table.dir-log .hash { width: 7.5em; white-space: nowrap; }

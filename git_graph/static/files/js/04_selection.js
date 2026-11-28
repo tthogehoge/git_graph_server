@@ -216,11 +216,23 @@ function ensureContextSelection(row) {
   const path = row.dataset.path;
   if (path === undefined || path === null || path === "") return;
   selectEntry(row, true);
-  if (sideMulti.has(path)) return;  // multi の一部なら、そのまま全部を対象にする
+  if (sideMulti.has(path)) {
+    // 右ペイン行の multi 見た目も合わせる
+    syncDirLogMulti();
+    return;
+  }
   sideMulti.clear();
   sideMulti.add(path);
   if (typeof applySideMulti === "function") applySideMulti();
   else updateSelBar();
+  syncDirLogMulti();
+}
+
+/** 右ペインのフォルダ一覧行に multi 印を付ける (sideMulti と同期) */
+function syncDirLogMulti() {
+  content.querySelectorAll("tr.dir-log-row").forEach(tr => {
+    tr.classList.toggle("multi", sideMulti.has(tr.dataset.path));
+  });
 }
 
 function openFileTreeMenu(ev, row) {
@@ -236,31 +248,66 @@ function openFileTreeMenu(ev, row) {
 }
 
 function fileTreeMenuTargetRow(ev) {
-  const row = ev.target.closest && ev.target.closest("#list .entry, #changes .entry, #changes tr.frow");
+  // 左ペインの行、または右ペインのフォルダ一覧 (tr.dir-log-row)
+  const row = ev.target.closest && ev.target.closest(
+    "#list .entry, #changes .entry, #changes tr.frow, #content tr.dir-log-row");
   if (!row) return null;
   if (row.classList.contains("root")) return null;
   return row;
 }
 
+/** 右ペインのフォルダ一覧を表示中か (ファイル・ログ・blame などではない) */
+function isDirListingView() {
+  return !currentFile && !dirLogOn && !!content.querySelector("table.dir-log tr.dir-log-row, table.dir-log");
+}
+
 document.addEventListener("contextmenu", ev => {
-  if (!ev.target.closest || !ev.target.closest("#tree")) return;
-  if (ev.target.closest("input, textarea, select, button.open-right")) return;
+  if (!ev.target.closest) return;
+  if (ev.target.closest("input, textarea, select, button.open-right, a.commit-graph")) return;
+  const inTree = !!ev.target.closest("#tree");
+  const inContent = !!ev.target.closest("#content");
+  if (!inTree && !inContent) return;
+
   const row = fileTreeMenuTargetRow(ev);
-  if (!row) return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  openFileTreeMenu(ev, row);
+  if (row) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    openFileTreeMenu(ev, row);
+    return;
+  }
+  // 右ペインのフォルダ一覧の空き (表の外・空ディレクトリ): いまのディレクトリ向けにメニューを開く
+  if (inContent && isDirListingView() && isWip) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    // 行を選んでいない扱い (新規作成は current、add/rm は無効)
+    if (sideMulti.size) {
+      sideMulti.clear();
+      if (typeof applySideMulti === "function") applySideMulti();
+    }
+    if (selectedEntry && selectedEntry.isConnected && content.contains(selectedEntry)) selectEntry(null, true);
+    openFileTreeMenu(ev, null);
+  }
 });
 
 document.addEventListener("keydown", ev => {
   const isCtx = ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey);
   if (!isCtx) return;
-  if (!ev.target.closest || !ev.target.closest("#tree")) return;
+  if (!ev.target.closest) return;
   if (ev.target.closest("input, textarea, select")) return;
-  const row = (selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root"))
+  const inTree = !!ev.target.closest("#tree");
+  const inMain = !!ev.target.closest("#main");
+  if (!inTree && !inMain) return;
+  let row = (selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root"))
     ? selectedEntry
     : null;
+  // 右ペインのフォルダ行が multi のとき、その先頭行をメニュー位置の基準にする
+  if (!row && sideMulti.size && content.querySelector("table.dir-log")) {
+    const p = [...sideMulti][0];
+    row = content.querySelector('tr.dir-log-row[data-path="' + CSS.escape(p) + '"]');
+  }
   if (!row) return;
+  // 右ペインの行ならフォルダ一覧表示中だけ
+  if (row.closest && row.closest("#content") && !isDirListingView()) return;
   ev.preventDefault();
   const rect = row.getBoundingClientRect();
   const fake = {type: "contextmenu", clientX: rect.left + Math.min(120, rect.width / 2), clientY: rect.top + rect.height / 2, detail: 1};
