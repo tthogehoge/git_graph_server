@@ -1085,5 +1085,11 @@
   "tip_git_checkout_files": "選んだパスの作業ツリーとステージの変更を破棄します (元に戻せません)",
   "copy_done": "コピーしました: {src} → {dest}",
   "copies_done": "{n} 件を {dest} へコピーしました",
-  "op_label_files_copy": "ファイルのまとめてのコピー"
+  "op_label_files_copy": "ファイルのまとめてのコピー",
+  "op_label_files_delete": "ファイルの削除",
+  "files_delete_done": "{n} 個を削除しました",
+  "files_delete_button": "削除",
+  "tip_files_delete": "選択したファイルを削除します。追跡中は git rm (元に戻せます)、未追跡はディスクから削除します",
+  "confirm_files_delete": "選択した {n} 個を削除します。よろしいですか？",
+  "confirm_files_delete_changed": "選択した {n} 個には未コミットの変更があるものが含まれます。変更ごと削除します。よろしいですか？"
 }

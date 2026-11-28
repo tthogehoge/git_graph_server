@@ -399,6 +399,9 @@ def copy_paths(paths, dest_dir):
         for src, dest, src_target, dest_target in targets:
             _copy_one(src_target, dest_target)
             done.append(dest_target)
+        # コピー先をステージする。未追跡のままだと undo 履歴に積まれない
+        for src, dest, _st, _dt in targets:
+            run_git_write("add", "--", dest, literal=True)
     except BaseException:
         for t in reversed(done):
             _remove_copied(t)

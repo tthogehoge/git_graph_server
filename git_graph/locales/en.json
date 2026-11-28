@@ -1085,5 +1085,11 @@
   "tip_git_checkout_files": "Discard working-tree and staged changes for the selected paths (cannot be undone)",
   "copy_done": "Copied: {src} → {dest}",
   "copies_done": "Copied {n} items to {dest}",
-  "op_label_files_copy": "Copy files (several)"
+  "op_label_files_copy": "Copy files (several)",
+  "op_label_files_delete": "Delete files",
+  "files_delete_done": "Deleted {n} item(s)",
+  "files_delete_button": "Delete",
+  "tip_files_delete": "Delete the selected files. Tracked files use git rm (undoable); untracked files are removed from disk",
+  "confirm_files_delete": "Delete the selected {n} item(s)?",
+  "confirm_files_delete_changed": "Some of the selected {n} item(s) have uncommitted changes. Delete them including the changes?"
 }

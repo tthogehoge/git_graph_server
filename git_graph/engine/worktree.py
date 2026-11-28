@@ -1,3 +1,5 @@
+import os
+import shutil
 # 作業ツリーと stash に対する git 操作 (stash の apply / pop / drop / push、変更の破棄、git rm)。
 # 引数を受け取って git を実行し、結果を dict で返す。HTTP の body も、画面に出す文言の組み立ても route 側の仕事。
 import subprocess
@@ -254,3 +256,47 @@ def remove_files(paths, *, cached=False, force=False, recursive=False):
     for i in range(0, len(paths), _STEP):
         run_git_write("rm", "-q", *opts, "--", *paths[i:i + _STEP], literal=True)
     return {"count": len(paths), "cached": bool(cached)}
+
+
+def _delete_untracked_path(path):
+    """未追跡のファイル / ディレクトリをディスクから消す。"""
+    from ..query.files import worktree_target
+    target = worktree_target(path)
+    if not os.path.lexists(target):
+        return
+    if os.path.isdir(target) and not os.path.islink(target):
+        shutil.rmtree(target)
+    else:
+        os.unlink(target)
+
+
+@operation("files_delete", touches_worktree=True,
+           detail=lambda paths, *_, **__: f"{len(paths)}" if isinstance(paths, list) else "")
+def delete_paths(paths):
+    """選択したパスを作業ツリーから削除する。
+    追跡中のファイルを含むパスは git rm -f -r (削除をステージ、undo 可)。
+    未追跡だけならディスクから消す (現状のエンジンでは undo 履歴に積まれない点は discard と同様)。
+    戻り値: {"count", "tracked", "untracked"}。"""
+    if not state.WIP_ENABLED:
+        raise UserError("wip_disabled")
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
+        raise UserError("select_files")
+    from ..query.files import validate_file_path
+    paths = sorted({validate_file_path(p.rstrip("/"), allow_empty=False) for p in paths})
+    paths = [p for p in paths if not any(q != p and p.startswith(q + "/") for q in paths)]
+    tracked = set()
+    for i in range(0, len(paths), _STEP):
+        out = git("ls-files", "-z", "--", *paths[i:i + _STEP], literal=True)
+        tracked.update(p for p in out.split("\0") if p)
+    tracked_paths, untracked_paths = [], []
+    for p in paths:
+        if p in tracked or any(t.startswith(p + "/") for t in tracked) or _matches(p, tracked):
+            tracked_paths.append(p)
+        else:
+            untracked_paths.append(p)
+    if tracked_paths:
+        for i in range(0, len(tracked_paths), _STEP):
+            run_git_write("rm", "-q", "-f", "-r", "--", *tracked_paths[i:i + _STEP], literal=True)
+    for p in untracked_paths:
+        _delete_untracked_path(p)
+    return {"count": len(paths), "tracked": len(tracked_paths), "untracked": len(untracked_paths)}

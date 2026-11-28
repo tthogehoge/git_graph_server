@@ -69,6 +69,7 @@ function updateFileTreeMenu() {
   const ftmAdd = document.getElementById("ftmAdd");
   const ftmReset = document.getElementById("ftmReset");
   const ftmCheckout = document.getElementById("ftmCheckout");
+  const ftmDelete = document.getElementById("ftmDelete");
   const ftmRm = document.getElementById("ftmRm");
   const ftmRmCached = document.getElementById("ftmRmCached");
   const ftmMove = document.getElementById("ftmMove");
@@ -78,8 +79,9 @@ function updateFileTreeMenu() {
   if (ftmAdd) ftmAdd.disabled = !(canEdit && plan.stage_paths.length);
   if (ftmReset) ftmReset.disabled = !(canEdit && plan.unstage_paths.length);
   if (ftmCheckout) ftmCheckout.disabled = !(canEdit && discardablePaths().length);
-  if (ftmRm) ftmRm.disabled = !(canEdit && paths.length);
-  if (ftmRmCached) ftmRmCached.disabled = !(canEdit && paths.length);
+  if (ftmDelete) ftmDelete.disabled = !(canEdit && paths.length);
+  if (ftmRm) ftmRm.disabled = !(canEdit && paths.length && paths.some(p => !isUntrackedEntry(p)));
+  if (ftmRmCached) ftmRmCached.disabled = !(canEdit && paths.length && paths.some(p => !isUntrackedEntry(p)));
   if (ftmMove) ftmMove.disabled = !moveEnabled() || !paths.length;
   // 新規は、いまの右ペインのディレクトリ (または選んだフォルダ) に作る。ログは単一パスのとき
   if (ftmNewFile) ftmNewFile.disabled = !(canEdit && isWip);
@@ -139,6 +141,21 @@ function refreshWipCommitPanel() {
   return wipCommitPanel.render(document.getElementById("wipCommitPanel"), {});
 }
 function underAny(path, dirs) { return dirs.some(d => path === d || path.startsWith(d + "/")); }
+function doSelDelete() {  // 選択を削除。追跡中は git rm -f -r (undo 可)、未追跡はディスクから
+  const paths = selectedActionPaths().sort(), n = paths.length;
+  if (!n) return;
+  const changed = paths.some(p => {
+    if (isUntrackedEntry(p)) return false;
+    const e = entryInfo[p] || {};
+    return !!(e.xy || e.st) || wipFiles.some(f => f.path === p);
+  });
+  if (!confirm(t(changed ? "confirm_files_delete_changed" : "confirm_files_delete", {n: n}))) return;
+  runSel("/api/files-delete", {paths: paths}, (r, wasEditing) => {
+    let dir = current;
+    while (dir && underAny(dir, paths)) dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+    return reloadAfterSel(dir, !!currentFile && underAny(currentFile, paths), wasEditing);
+  });
+}
 function doSelRm(cached) {  // チェックしたものを git rm / git rm --cached。変更があるものは -f で実行する (確認文で変更が失われることを伝える)
   const paths = checkedStagePaths().sort(), n = paths.length;
   if (!n) return;
@@ -412,7 +429,7 @@ function contextCreateFile() {
 (function bindFileTreeMenu() {
   const tips = {
     ftmAdd: "tip_git_add", ftmReset: "tip_git_reset", ftmCheckout: "tip_git_checkout_files",
-    ftmRm: "tip_rm_selected", ftmRmCached: "tip_rm_cached_selected", ftmMove: "tip_sel_move",
+    ftmDelete: "tip_files_delete", ftmRm: "tip_rm_selected", ftmRmCached: "tip_rm_cached_selected", ftmMove: "tip_sel_move",
     ftmNewFile: "tip_create_file", ftmNewDir: "tip_create_dir", ftmLog: "log"
   };
   Object.keys(tips).forEach(id => {
@@ -426,6 +443,7 @@ function contextCreateFile() {
   on("ftmAdd", doSelAddOnly);
   on("ftmReset", doSelResetOnly);
   on("ftmCheckout", doSelDiscard);
+  on("ftmDelete", doSelDelete);
   on("ftmRm", () => doSelRm(false));
   on("ftmRmCached", () => doSelRm(true));
   on("ftmMove", () => { if (typeof promptMoveSelection === "function") promptMoveSelection(); });

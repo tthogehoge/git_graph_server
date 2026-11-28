@@ -121,6 +121,13 @@ def api_rm(body):
     return {"ok": True, "message": tr("rm_cached_done" if r["cached"] else "rm_done", n=r["count"])}
 
 
+@route("/api/files-delete", method="POST", engine=True)
+def api_files_delete(body):
+    """選択したパスを削除する。追跡中は git rm -f -r (undo 可)、未追跡はディスクから削除。"""
+    r = worktree.delete_paths(body.get("paths"))
+    return {"ok": True, "message": tr("files_delete_done", n=r["count"]), "count": r["count"]}
+
+
 @route("/api/branch-rename", method="POST", engine=True)
 def api_branch_rename(body):
     """ローカルブランチの名前を変える (git branch -m)。リモートのブランチは変わらない。"""

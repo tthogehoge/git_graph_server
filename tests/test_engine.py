@@ -282,6 +282,30 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(r4["copied"][0]["dest"], "dest/a - copy (2).txt")
 
 
+    def test_copy_many_is_undoable(self):
+        self.commit_file("a.txt", "a\n", "add a")
+        r = self.copy_many(["a.txt"], "dest")
+        self.assertTrue(r["ok"])
+        self.assertTrue(self.exists("dest/a.txt"))
+        self.assertEqual([e["op"] for e in engine._load()["entries"]], ["files_copy"])
+        self.assertTrue(self.undo()["ok"])
+        self.assertFalse(self.exists("dest/a.txt"))
+        self.assertTrue(self.exists("a.txt"))
+        self.assertTrue(self.redo()["ok"])
+        self.assertTrue(self.exists("dest/a.txt"))
+
+    def test_files_delete_tracked_is_undoable(self):
+        self.commit_file("a.txt", "a\n", "add a")
+        self.write("u.txt", "u\n")
+        r = self.do("/api/files-delete", {"paths": ["a.txt", "u.txt"]})
+        self.assertTrue(r["ok"])
+        self.assertFalse(self.exists("a.txt") or self.exists("u.txt"))
+        # 追跡中の削除は履歴に載る。undo で a.txt は戻る
+        self.assertIn("files_delete", [e["op"] for e in engine._load()["entries"]])
+        self.assertTrue(self.undo()["ok"])
+        self.assertTrue(self.exists("a.txt"))
+
+
     def test_move_many_into_a_directory_is_one_undoable_operation(self):
         self.commit_file("a.txt", "a\n", "add a")
         self.commit_file("d/b.txt", "b\n", "add b")
