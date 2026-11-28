@@ -501,8 +501,24 @@ content.addEventListener("click", ev => {
     return;
   }
   const dirRow = ev.target.closest("tr.dir-log-row");
-  if (dirRow && !currentFile) {  // ディレクトリの一覧の項目: ディレクトリなら開き、ファイルなら表示する
-    openEntry(dirRow.dataset.path, dirRow.dataset.type);
+  if (dirRow && !currentFile) {
+    // ディレクトリの一覧: Ctrl / Shift は multi 選択、通常クリックは開く
+    const path = dirRow.dataset.path, type = dirRow.dataset.type;
+    if (moveEnabled() && (ev.ctrlKey || ev.metaKey) && typeof ctrlToggleMulti === "function") {
+      ev.preventDefault();
+      ctrlToggleMulti(path, dirRow);
+      return;
+    }
+    if (moveEnabled() && ev.shiftKey && typeof shiftSelectMulti === "function") {
+      const rows = [...content.querySelectorAll("tr.dir-log-row")];
+      if (shiftSelectMulti(dirRow, rows)) {
+        ev.preventDefault();
+        return;
+      }
+    }
+    if (sideMulti.size) { sideMulti.clear(); applySideMulti(); }
+    selectEntry(dirRow);
+    openEntry(path, type);
     return;
   }
   const row = ev.target.closest("tr.clickable, .blame-line"), rowHash = row && (row.dataset.h || row.dataset.hash);  // ログの行は data-h (グラフ画面と同じ)、blame の行は data-hash

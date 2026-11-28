@@ -138,6 +138,53 @@ function toggleSideDir(path) {  // フォルダの展開 / 折りたたみ。右
   return loadSideDir(path);
 }
 
+
+/** Ctrl / ⌘ + クリック: path を multi に加える / 外す。row は見た目の .selected 用 */
+function ctrlToggleMulti(path, row) {
+  if (!moveEnabled() || path === undefined || path === null || path === "") return;
+  const prevPath = (selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root"))
+    ? selectedEntry.dataset.path : null;
+  if (!sideMulti.size) {
+    // multi が空 = いまの行が唯一の選択。同じ行の Ctrl+クリックは選択解除
+    if (prevPath && prevPath === path) {
+      selectEntry(null, true);
+      applySideMulti();
+      return;
+    }
+    if (prevPath) sideMulti.add(prevPath);
+    sideMulti.add(path);
+    selectEntry(row, true);
+    applySideMulti();
+    return;
+  }
+  if (sideMulti.has(path)) sideMulti.delete(path); else sideMulti.add(path);
+  if (sideMulti.has(path)) selectEntry(row, true);
+  else if (sideMulti.size) {
+    const keep = [...document.querySelectorAll("#list .entry:not(.root), #content tr.dir-log-row")]
+      .find(e => sideMulti.has(e.dataset.path));
+    selectEntry(keep || null, true);
+  } else selectEntry(null, true);
+  applySideMulti();
+}
+
+/** Shift + クリック: anchor から row までの範囲を multi に。rows は表示順の行配列。成功したら true */
+function shiftSelectMulti(row, rows) {
+  if (!moveEnabled() || !row || !rows || !rows.length) return false;
+  let anchor = selectedEntry;
+  if (!anchor || !anchor.isConnected) return false;
+  let a = rows.indexOf(anchor);
+  if (a < 0 && anchor.dataset && anchor.dataset.path) {
+    // 左と右で行要素が違うので、同じパスの行を範囲の起点にする
+    a = rows.findIndex(e => e.dataset.path === anchor.dataset.path);
+  }
+  const b = rows.indexOf(row);
+  if (a < 0 || b < 0) return false;
+  sideMulti = new Set(rows.slice(Math.min(a, b), Math.max(a, b) + 1).map(e => e.dataset.path));
+  selectEntry(row, true);
+  applySideMulti();
+  return true;
+}
+
 // ---- クリック: フォルダは展開 / 折りたたみ、ファイルは右ペインに開く。アイコン: 右ペインで開く。Ctrl / ⌘ + クリック: 選択に加える / 外す。Shift + クリック: 範囲を選ぶ ----
 list.addEventListener("click", ev => {
   const row = ev.target.closest(".entry");
@@ -151,40 +198,12 @@ list.addEventListener("click", ev => {
   }
   const isRoot = row.classList.contains("root");
   if (!isRoot && moveEnabled() && (ev.ctrlKey || ev.metaKey)) {
-    // 選択に加える / 外す
-    const prevPath = (selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry)
-      && !selectedEntry.classList.contains("root")) ? selectedEntry.dataset.path : null;
-    if (!sideMulti.size) {
-      // multi が空 = いまの行が唯一の選択。同じ行の Ctrl+クリックは選択解除
-      if (prevPath && prevPath === path) {
-        selectEntry(null, true);
-        applySideMulti();
-        return;
-      }
-      // 別の行なら、いまの行とクリックした行の両方を multi に
-      if (prevPath) sideMulti.add(prevPath);
-      sideMulti.add(path);
-      selectEntry(row, true);
-      applySideMulti();
-      return;
-    }
-    if (sideMulti.has(path)) sideMulti.delete(path); else sideMulti.add(path);
-    // 外した行を .selected のままにしない。最後の1件を外したら選択なし
-    if (sideMulti.has(path)) selectEntry(row, true);
-    else if (sideMulti.size) {
-      const keep = [...list.querySelectorAll(".entry:not(.root)")].find(e => sideMulti.has(e.dataset.path));
-      selectEntry(keep || null, true);
-    } else selectEntry(null, true);
-    applySideMulti();
+    ctrlToggleMulti(path, row);
     return;
   }
-  if (!isRoot && moveEnabled() && ev.shiftKey && selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry)) {  // 範囲
-    const rows = [...list.querySelectorAll(".entry:not(.root)")], a = rows.indexOf(selectedEntry), b = rows.indexOf(row);
-    if (a >= 0 && b >= 0) {
-      sideMulti = new Set(rows.slice(Math.min(a, b), Math.max(a, b) + 1).map(e => e.dataset.path));
-      applySideMulti();
-      return;
-    }
+  if (!isRoot && moveEnabled() && ev.shiftKey) {
+    const rows = [...list.querySelectorAll(".entry:not(.root)")];
+    if (shiftSelectMulti(row, rows)) return;
   }
   if (sideMulti.size) { sideMulti.clear(); applySideMulti(); }
   selectEntry(row);
@@ -192,9 +211,14 @@ list.addEventListener("click", ev => {
   if (type === "tree") toggleSideDir(path);
   else openEntry(path, type);
 });
-document.addEventListener("keydown", ev => {  // 左ペインのどこにフォーカスがあっても、Esc で multi / 選択を解く
-  if (ev.key !== "Escape" || !ev.target.closest || !ev.target.closest("#tree")) return;
-  if (!sideMulti.size && !(selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry))) return;
+document.addEventListener("keydown", ev => {  // 左・右ペインで Esc で multi / 選択を解く
+  if (ev.key !== "Escape" || !ev.target.closest) return;
+  const inTree = ev.target.closest("#tree");
+  const inMain = ev.target.closest("#main");
+  if (!inTree && !inMain) return;
+  const hasSel = selectedEntry && selectedEntry.isConnected
+    && (list.contains(selectedEntry) || (content && content.contains(selectedEntry)));
+  if (!sideMulti.size && !hasSel) return;
   sideMulti.clear();
   selectEntry(null, true);
   applySideMulti();

@@ -64,11 +64,12 @@ const isMoveDrag = ev => !!(dragPaths && ev.dataTransfer && [...(ev.dataTransfer
 document.addEventListener("dragstart", ev => {
   const row = ev.target.closest && ev.target.closest("#list .entry:not(.root), #content tr.dir-log-row");
   if (!row || !moveEnabled()) return;
-  const path = row.dataset.path, inSide = !!row.closest("#list");
-  if (inSide && sideMulti.size > 1 && sideMulti.has(path)) dragPaths = [...sideMulti];  // 選んだ行の 1 つを掴んだら、選んだ全部
+  const path = row.dataset.path;
+  // 左ペインでも右ペインのフォルダ一覧でも、multi の 1 つを掴んだら選んだ全部を運ぶ
+  if (sideMulti.size > 1 && sideMulti.has(path)) dragPaths = [...sideMulti];
   else {
     dragPaths = [path];
-    if (inSide && sideMulti.size) { sideMulti.clear(); applySideMulti(); }
+    if (sideMulti.size) { sideMulti.clear(); applySideMulti(); }
   }
   ev.dataTransfer.setData(MOVE_MIME, JSON.stringify(dragPaths));
   ev.dataTransfer.effectAllowed = "move";
