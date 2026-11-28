@@ -29,7 +29,7 @@ const dirNewFileBtn = document.getElementById("dirNewFileBtn"), dirNewDirBtn = d
 const fileCommitLogBtn = document.getElementById("fileCommitLogBtn");
 const dirListBtn = document.getElementById("dirListBtn"), dirGraphLogBtn = document.getElementById("dirGraphLogBtn");
 const fileDownloadBtn = document.getElementById("fileDownloadBtn"), fileExtEditBtn = document.getElementById("fileExtEditBtn"), fileUploadBtn = document.getElementById("fileUploadBtn"), fileMoveBtn = document.getElementById("fileMoveBtn");
-const fileRmBtn = document.getElementById("fileRmBtn"), fileRmCachedBtn = document.getElementById("fileRmCachedBtn");
+const fileDeleteBtn = document.getElementById("fileDeleteBtn");
 const fileCopyBtn = document.getElementById("fileCopyBtn"), fileMsg = document.getElementById("fileMsg");
 const fileDiffBtn = document.getElementById("fileDiffBtn"), fileEditBtn = document.getElementById("fileEditBtn");
 const fileExtDiffBtn = document.getElementById("fileExtDiffBtn"), fileMergeBtn = document.getElementById("fileMergeBtn");
@@ -206,9 +206,8 @@ function diffParams(path) {  // このファイルの差分 API の引数。変�
   if ((diffSel && diffSel.path === path && diffSel.old) || f.old_path) p.old = (diffSel && diffSel.path === path && diffSel.old) || f.old_path;
   return p;
 }
-function updateRmBtns() {  // git rm できるのは、作業ツリー表示の追跡中のファイルだけ (書き込みが有効なとき)
-  const tracked = !!currentFile && (entryInfo[currentFile] || {}).xy !== "??";
-  fileRmBtn.disabled = fileRmCachedBtn.disabled = !(CAN_EDIT && tracked);
+function updateRmBtns() {  // 削除: 作業ツリー表示で開いているファイル (未追跡も含む)
+  if (fileDeleteBtn) fileDeleteBtn.disabled = !(CAN_EDIT && !!currentFile);
 }
 function isConflictFile(path) {  // 競合中のファイルか (差分選択 or WIP の競合一覧)
   if (!path) return false;

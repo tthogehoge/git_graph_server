@@ -121,7 +121,7 @@ function runSel(url, body, onDone) {
       return onDone(r, wasEditing);
     })
     .catch(e => setSelMsg(e.message, false))
-    .finally(updateSelBar);
+    .finally(() => { updateSelBar(); if (typeof updateRmBtns === "function") updateRmBtns(); });
 }
 function reloadAfterSel(dir, fileGone, wasEditing) {  // 一覧を読み直し、変更の印・差分ボタン・開いているファイルを合わせる
   entryInfo = {};
@@ -137,10 +137,12 @@ function refreshWipCommitPanel() {
   return wipCommitPanel.render(document.getElementById("wipCommitPanel"), {});
 }
 function underAny(path, dirs) { return dirs.some(d => path === d || path.startsWith(d + "/")); }
-async function doSelDelete() {  // 選択を削除。ダイアログで --cached を選べる
-  const paths = selectedActionPaths().sort(), n = paths.length;
+/** パス一覧を削除。ダイアログで --cached を選べる (右クリックメニュー・ファイル表示バー共通) */
+async function doDeletePaths(paths) {
+  paths = [...new Set(paths)].filter(p => p).sort();
+  const n = paths.length;
   if (!n) return;
-  if (typeof openDialog !== "function") return;
+  if (!CAN_EDIT || typeof openDialog !== "function") return;
   const hasTracked = paths.some(p => !isUntrackedEntry(p));
   const values = await openDialog(t("files_delete_title", {n: n}), form => {
     const hint = document.createElement("p");
@@ -154,51 +156,31 @@ async function doSelDelete() {  // 選択を削除。ダイアログで --cached
   }, t("files_delete_button"));
   if (!values) return;
   const cached = !!(hasTracked && values.cached);
-  if (cached && !hasTracked) return;
+  if (fileDeleteBtn) fileDeleteBtn.disabled = true;
   runSel("/api/files-delete", {paths: paths, cached: cached}, (r, wasEditing) => {
     let dir = current;
-    // --cached では作業ツリーは残るので、開いているファイルやカレント dir はそのまま
     if (!cached) {
       while (dir && underAny(dir, paths)) dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
     }
-    return reloadAfterSel(dir, !cached && !!currentFile && underAny(currentFile, paths), wasEditing);
+    const fileGone = !cached && !!currentFile && underAny(currentFile, paths);
+    return reloadAfterSel(dir, fileGone, wasEditing).then(() => {
+      if (cached && currentFile && paths.includes(currentFile)) {
+        updateDiffBtn();
+        setFileMsg(r.message, true);
+      } else if (!fileGone && r && r.message) {
+        setFileMsg(r.message, true);
+      }
+    });
   });
 }
-function doSelRm(cached) {  // チェックしたものを git rm / git rm --cached。変更があるものは -f で実行する (確認文で変更が失われることを伝える)
-  const paths = checkedStagePaths().sort(), n = paths.length;
-  if (!n) return;
-  const bad = paths.filter(isUntrackedEntry);
-  if (bad.length) { setSelMsg(t("rm_untracked", {files: bad.slice(0, 3).join(", ")}), false); return; }
-  const changed = paths.some(p => { const e = entryInfo[p] || {}; return !!(e.xy || e.st) || wipFiles.some(f => f.path === p); });
-  if (!confirm(t(cached ? "confirm_rm_cached_selected" : changed ? "confirm_rm_selected_changed" : "confirm_rm_selected", {n: n}))) return;
-  runSel("/api/rm", {paths: paths, cached: cached, force: changed, recursive: true}, (r, wasEditing) => {
-    let dir = current;  // 表示中のディレクトリごと削除したときは、残っている親に移る
-    while (!cached && dir && underAny(dir, paths)) dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
-    return reloadAfterSel(dir, !cached && !!currentFile && underAny(currentFile, paths), wasEditing);
-  });
+function doSelDelete() {  // 右クリックメニュー: multi 選択
+  return doDeletePaths(selectedActionPaths());
 }
-function doRm(cached) {  // git rm / git rm --cached。変更のあるファイルは -f で実行する (確認文で変更が失われることを伝える)
-  if (!currentFile || !CAN_EDIT) return;
-  const path = currentFile, changed = !!(entryInfo[path] || {}).xy;
-  const text = cached ? t("confirm_rm_cached_file", {path: path})
-    : changed ? t("confirm_rm_file_changed", {path: path}) : t("confirm_rm_file", {path: path});
-  if (!confirm(text)) return;
-  fileRmBtn.disabled = fileRmCachedBtn.disabled = true;
-  fetch("/api/rm", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({paths: [path], cached: cached, force: changed})})
-    .then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }))
-    .then(r => {
-      entryInfo = {};  // 一覧を読み直す (ステージされた削除や、未追跡になったことを反映する)
-      refreshUndoButtonsSafe();
-      return loadTree(current, false).then(() => {
-        if (cached) { updateDiffBtn(); setFileMsg(r.message, true); }
-        else { clearFile(); showDir(); setFileMsg(r.message, true); }
-      }).then(refreshWipCommitPanel);
-    })
-    .catch(e => setFileMsg(e.message, false))
-    .finally(() => { fileRmBtn.disabled = fileRmCachedBtn.disabled = false; });
+function doFileDelete() {  // ファイル表示バー: いま開いているファイル
+  if (!currentFile) return;
+  return doDeletePaths([currentFile]);
 }
-fileRmBtn.onclick = () => doRm(false);
-fileRmCachedBtn.onclick = () => doRm(true);
+if (fileDeleteBtn) fileDeleteBtn.onclick = () => doFileDelete();
 
 
 // ---- 左ペインの右クリックメニュー ----
