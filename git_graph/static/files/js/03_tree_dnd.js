@@ -153,4 +153,3 @@ async function promptMoveSelection() {
   if (!values) return;
   await moveInto(paths, movePathNormalize(values.dir));
 }
-selMoveBtn.onclick = promptMoveSelection;

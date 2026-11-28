@@ -41,13 +41,8 @@ function checkedStagePaths() {
 }
 
 function updateSelBar() {
-  const plan = stagePlan();
-  const rmCount = checkedStagePaths().length;
   const canEdit = !!wipSelectionEnabled();
-  selAddBtn.disabled = !plan.stage_paths.length && !plan.unstage_paths.length;
-  selRmBtn.disabled = selRmCachedBtn.disabled = !rmCount;
-  selMoveBtn.disabled = !moveEnabled();  // 対象が無いときは、押すと案内を出す
-  selCommitBtn.disabled = !canEdit;
+  if (selCommitBtn) selCommitBtn.disabled = !canEdit;
   updateFileTreeMenu();
 }
 
@@ -103,7 +98,7 @@ function wipPanelChecks() {
   });
   return out;
 }
-selCommitBtn.onclick = () => {  // 選択を反映してコミット画面 (WIP のコミットフォーム) を開く
+if (selCommitBtn) selCommitBtn.onclick = () => {  // 選択を反映してコミット画面 (WIP のコミットフォーム) を開く
   if (!isWip || !wipSelectionEnabled() || !wipCommitPanel) return;
   wipCommitPanel.setChecks(wipPanelChecks());
   if (wipCommitView.hidden) openWipCommit();
@@ -117,7 +112,6 @@ function runSel(url, body, onDone) {
   if (!wipSelectionEnabled()) return;
   const wasEditing = editing;
   if (!leaveEdit()) return;
-  selAddBtn.disabled = selRmBtn.disabled = selRmCachedBtn.disabled = true;
   setSelMsg(t("wip_execute"), true);
   fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
     .then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }))
@@ -138,11 +132,6 @@ function refreshWipCommitPanel() {
   if (!wipCommitPanel) return;
   return wipCommitPanel.render(document.getElementById("wipCommitPanel"), {});
 }
-selAddBtn.onclick = () => {
-  const plan = stagePlan();
-  if (plan.stage_paths.length || plan.unstage_paths.length)
-    runSel("/api/stage", plan, (r, wasEditing) => reloadAfterSel(current, false, wasEditing));
-};
 function underAny(path, dirs) { return dirs.some(d => path === d || path.startsWith(d + "/")); }
 function doSelRm(cached) {  // チェックしたものを git rm / git rm --cached。変更があるものは -f で実行する (確認文で変更が失われることを伝える)
   const paths = checkedStagePaths().sort(), n = paths.length;
@@ -157,8 +146,6 @@ function doSelRm(cached) {  // チェックしたものを git rm / git rm --cac
     return reloadAfterSel(dir, !cached && !!currentFile && underAny(currentFile, paths), wasEditing);
   });
 }
-selRmBtn.onclick = () => doSelRm(false);
-selRmCachedBtn.onclick = () => doSelRm(true);
 function doRm(cached) {  // git rm / git rm --cached。変更のあるファイルは -f で実行する (確認文で変更が失われることを伝える)
   if (!currentFile || !CAN_EDIT) return;
   const path = currentFile, changed = !!(entryInfo[path] || {}).xy;
