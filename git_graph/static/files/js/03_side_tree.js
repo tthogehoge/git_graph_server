@@ -151,19 +151,30 @@ list.addEventListener("click", ev => {
   }
   const isRoot = row.classList.contains("root");
   if (!isRoot && moveEnabled() && (ev.ctrlKey || ev.metaKey)) {
-    // 選択に加える / 外す。multi が空のときは「いまの行」も対象に含めるが、
-    // クリックした行と同じなら先に入れない (入れると直後のトグルで消えてしまう)
-    if (!sideMulti.size && selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry) && !selectedEntry.classList.contains("root")) {
-      const prev = selectedEntry.dataset.path;
-      if (prev && prev !== path) sideMulti.add(prev);
+    // 選択に加える / 外す
+    const prevPath = (selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry)
+      && !selectedEntry.classList.contains("root")) ? selectedEntry.dataset.path : null;
+    if (!sideMulti.size) {
+      // multi が空 = いまの行が唯一の選択。同じ行の Ctrl+クリックは選択解除
+      if (prevPath && prevPath === path) {
+        selectEntry(null, true);
+        applySideMulti();
+        return;
+      }
+      // 別の行なら、いまの行とクリックした行の両方を multi に
+      if (prevPath) sideMulti.add(prevPath);
+      sideMulti.add(path);
+      selectEntry(row, true);
+      applySideMulti();
+      return;
     }
     if (sideMulti.has(path)) sideMulti.delete(path); else sideMulti.add(path);
-    // 外した行を .selected のままにしない。multi に残っている行へ移す
+    // 外した行を .selected のままにしない。最後の1件を外したら選択なし
     if (sideMulti.has(path)) selectEntry(row, true);
     else if (sideMulti.size) {
       const keep = [...list.querySelectorAll(".entry:not(.root)")].find(e => sideMulti.has(e.dataset.path));
-      selectEntry(keep || row, true);
-    } else selectEntry(row, true);
+      selectEntry(keep || null, true);
+    } else selectEntry(null, true);
     applySideMulti();
     return;
   }
@@ -181,6 +192,10 @@ list.addEventListener("click", ev => {
   if (type === "tree") toggleSideDir(path);
   else openEntry(path, type);
 });
-document.addEventListener("keydown", ev => {  // 左ペインのどこにフォーカスがあっても、Esc で選択を解く
-  if (ev.key === "Escape" && sideMulti.size && ev.target.closest && ev.target.closest("#tree")) { sideMulti.clear(); applySideMulti(); }
+document.addEventListener("keydown", ev => {  // 左ペインのどこにフォーカスがあっても、Esc で multi / 選択を解く
+  if (ev.key !== "Escape" || !ev.target.closest || !ev.target.closest("#tree")) return;
+  if (!sideMulti.size && !(selectedEntry && selectedEntry.isConnected && list.contains(selectedEntry))) return;
+  sideMulti.clear();
+  selectEntry(null, true);
+  applySideMulti();
 });
