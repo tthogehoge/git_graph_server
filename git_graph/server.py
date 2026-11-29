@@ -134,6 +134,12 @@ def start_page_url():
 
 
 class Handler(BaseHTTPRequestHandler):
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except ConnectionError:  # ページ遷移などでクライアントが先に接続を切った (応答の書き込みに失敗するだけなので無視する)
+            self.close_connection = True
+
     def _send(self, code, ctype, body):
         data = body.encode("utf-8")
         self.send_response(code)
