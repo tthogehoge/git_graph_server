@@ -6,6 +6,7 @@ import sys
 from collections import defaultdict
 from ..gitrun import git
 from .. import libgit
+from ..gitstate import has_head, read_head
 
 DEFAULT_MERGE_MAX_NODES = 2200  # マージ表示でグラフ全体のノード数がこれを超えない範囲で、新しいマージから出す (dot は 2,500 ノード前後から急に遅くなる)
 
@@ -130,11 +131,8 @@ def build_model(opts):
                 and (not opts.no_remotes or not ref.startswith("refs/remotes/"))
                 and (not opts.no_tags or not ref.startswith("refs/tags/"))
             ]
-            try:
-                git("rev-parse", "--verify", "--quiet", "HEAD")
+            if has_head():
                 revs.append("HEAD")
-            except subprocess.CalledProcessError:
-                pass
 
     parents, subjects, order, dates = {}, {}, [], {}  # order: 子が親より先 (--topo-order)
     children = defaultdict(list)
@@ -223,13 +221,9 @@ def build_model(opts):
                 if opts.no_tags:
                     continue
                 labels[target].append((ref[len("refs/tags/"):], "tag"))
-        head = ""
-        try:
-            head = git("rev-parse", "HEAD").strip()
-            if head in parents:
-                labels[head].append(("HEAD", "head"))
-        except subprocess.CalledProcessError:
-            pass
+        head, _ = read_head()
+        if head and head in parents:
+            labels[head].append(("HEAD", "head"))
     for h, _, name, _ in stashes:
         labels[h].append((name, "stash"))
 
@@ -384,18 +378,11 @@ def build_model(opts):
 
 
 def head_and_branch():
-    """現在の HEAD ハッシュとブランチ名 (detached ならブランチは "")。"""
+    """現在の HEAD ハッシュとブランチ名 (detached ならブランチは "")。
+    コミットがまだ無い空リポジトリでは ("", ブランチ名)。git プロセスを起動せず .git を読む。"""
     if libgit.available():
         return libgit.head_commit_and_branch()
-    try:
-        head = git("rev-parse", "HEAD").strip()
-    except subprocess.CalledProcessError:
-        head = ""
-    try:
-        branch = git("symbolic-ref", "--short", "-q", "HEAD").strip()
-    except subprocess.CalledProcessError:
-        branch = ""
-    return head, branch
+    return read_head()
 
 
 def commit_timestamp(h):

@@ -8,7 +8,7 @@ from .. import app_state as state
 from ..textcodec import decode_text
 from .. import libgit
 from ..gitrun import check_ref_name, git, git_bytes, HASH_RE, resolve_commit
-from ..gitstate import commit_info, parse_numstat
+from ..gitstate import commit_info, has_head, parse_numstat, read_head
 from ..i18n import tr, UserError
 from .status import status as worktree_status, wip_diff
 
@@ -36,18 +36,18 @@ def rev_args(rev):
 
 
 def _all_refs_args():
-    """全コミット (stash は含めない)。"""
-    return ["--branches", "--tags"] + ([] if getattr(state.OPTS, "no_remotes", False) else ["--remotes"]) + ["HEAD"]
+    """全コミット (stash は含めない)。コミットが無いときは HEAD を付けない (ambiguous argument を避ける)。"""
+    args = ["--branches", "--tags"] + ([] if getattr(state.OPTS, "no_remotes", False) else ["--remotes"])
+    if has_head():
+        args.append("HEAD")
+    return args
 
 
 def _refs_fingerprint():
     """全ブランチ・タグの先端が変わったら変わる値 (rev=all の一覧を覚えておくときの鍵)。"""
     refs = ["refs/heads", "refs/tags"] + ([] if getattr(state.OPTS, "no_remotes", False) else ["refs/remotes"])
     out = git("for-each-ref", "--format=%(objectname) %(refname)", *refs)
-    try:
-        head = git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").strip()
-    except subprocess.CalledProcessError:
-        head = ""
+    head, _ = read_head()
     return hashlib.sha1((out + "\n" + head).encode("utf-8")).hexdigest()
 
 
@@ -121,7 +121,7 @@ def search_plan(rev, search):
             raise UserError("search_bad_hash")
         return opts, _hash_candidates(prefix, rev, everywhere), True
     if everywhere:
-        revs = ["--branches", "--tags"] + ([] if getattr(state.OPTS, "no_remotes", False) else ["--remotes"]) + ["HEAD"]
+        revs = _all_refs_args()
     else:
         revs = rev_args(rev)
     return opts, revs, False
@@ -456,14 +456,7 @@ def ref_labels():
         for ref, target, peeled, is_head in libgit.list_ref_infos(("refs/heads/", "refs/remotes/", "refs/tags/")):
             infos.append((ref, peeled or target, is_head))
     else:
-        try:
-            current = git("symbolic-ref", "--short", "-q", "HEAD").strip()
-        except subprocess.CalledProcessError:
-            current = ""
-        try:
-            head = git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").strip()
-        except subprocess.CalledProcessError:
-            head = ""
+        head, current = read_head()
         fmt = "%(objectname)%09%(refname)%09%(*objectname)%09%(HEAD)"
         for line in git("for-each-ref", "--format=" + fmt, "refs/heads", "refs/remotes", "refs/tags").splitlines():
             obj, ref, peeled, head_mark = (line.split("\t") + [""])[:4]
