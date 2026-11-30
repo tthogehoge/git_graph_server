@@ -136,6 +136,8 @@ const isWip = hash === "WIP";  // 作業ツリーのファイルを表示する
 })();
 fileCopyBtn.disabled = !CAN_COPY || isWip;
 let current = "", currentFile = "", wipHead = null;
+let viewSeq = 0;  // 右ペインに見せたいもの (一覧・ログ) を頼むたびに増やす通し番号。loadTree の続き (showDir / ログ) は、あとから頼まれていたら捨てる
+let treeSeq = 0;  // loadTree を始めるたびに増やす通し番号。あとから始まった読み込みがあれば、古い応答は捨てる
 let dirEntries = null, dirLogSeq = 0;  // dirEntries: 表示中のディレクトリの項目 (読み込み前は null), dirLogSeq: 古い応答を捨てるための通し番号
 let treeLogAbort = null;  // 項目ごとの最終コミットを受け取っている途中の接続 (別の表示に移ったら切る。サーバーも調べるのをやめる)
 let dirLogOn = false;  // ディレクトリの本文に、項目の一覧ではなく「このディレクトリのログ」(または通常のコミットログ) を出しているか

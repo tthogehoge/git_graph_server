@@ -244,10 +244,12 @@ document.addEventListener("keydown", ev => {
 });
 
 function loadTree(path, push, opts) {  // 右ペインのディレクトリ (current / dirEntries) を読む。opts.navOnly (ただ開くだけ) でなければ、左のツリーの展開している分も読み直す
+  const seq = ++treeSeq;
   current = path;
   dirEntries = null;
   if (push) history.pushState({path: path, file: currentFile, view: currentView}, "", pageUrl(path, currentFile, currentView));
   return api("/api/tree", {hash: hash, path: path}).then(r => {
+    if (seq !== treeSeq) return;  // あとから別の読み込みが始まった: この古い応答では、dirEntries などを上書きしない
     dirEntries = r.entries;
     // loadWipChanges を待たないと、直後の status 再取得と順序が狂い staged が一覧に出ないことがある
     let wipLoad = Promise.resolve();
@@ -270,6 +272,7 @@ function loadTree(path, push, opts) {  // 右ペインのディレクトリ (cur
     const side = opts && opts.navOnly && sideData.has("") ? Promise.resolve(markSideTree()) : refreshSideTree();
     return Promise.all([wipLoad, side]);
   }).catch(e => {
+    if (seq !== treeSeq) return;  // 古い読み込みの失敗では、何もしない
     // 対象ファイルの親ディレクトリがこのコミットに無いとき (ログから古いコミットを選んだ場合など) はルートを表示する
     if (path) return loadTree("", false, opts);
     showError(e);

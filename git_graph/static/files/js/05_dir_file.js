@@ -158,7 +158,8 @@ function openDir(path) {  // ディレクトリを選ぶ: 開いているファ�
   if (!leaveEdit()) return;
   showFilePane();
   if (currentFile) clearFile();
-  loadTree(path, true, {navOnly: true}).then(showDir);  // 右ペインに開くだけ。左のツリーは動かさない
+  const intent = ++viewSeq;  // 続けて別の表示 (ログなど) を頼まれたら、この続きは捨てる
+  loadTree(path, true, {navOnly: true}).then(() => { if (intent === viewSeq) showDir(); });  // 右ペインに開くだけ。左のツリーは動かさない
 }
 
 const MD_EXT = /\.(md|markdown|mdown|mkd|mkdn)$/i;

@@ -31,7 +31,7 @@ function stagePlan() {
       // ディレクトリ配下に変更がある場合は上で matches に入る
     }
   });
-  stage.forEach(path => unstage.delete(path));
+  // ステージ済みと未ステージの両方の変更があるファイル (MM) は、git add も git reset も、どちらも対象にする (別々のメニュー項目なので)
   return {stage_paths: [...stage].sort(), unstage_paths: [...unstage].sort()};
 }
 
@@ -225,8 +225,8 @@ function ensureContextSelection(row) {
     syncDirLogMulti();
     return;
   }
-  const path = row.dataset.path;
-  if (path === undefined || path === null) return;
+  const path = pathOfNavRow(row);  // 左のツリー・右の一覧は data-path。「変更ファイル」の行 (tr.frow) は、行のリンクから
+  if (path === undefined || path === null || path === "") return;
   selectEntry(row, true);
   if (sideMulti.has(path)) {
     // 右ペイン行の multi 見た目も合わせる
@@ -370,8 +370,9 @@ function doSelLog() {
       if (typeof openDirLog === "function") openDirLog();
       else if (dirLogBtn) dirLogBtn.click();
     };
+    const intent = ++viewSeq;  // 続けて別の表示 (一覧など) を頼まれたら、この続きは捨てる
     if (current === path) { showLog(); return; }
-    loadTree(path, true, {navOnly: true}).then(showLog);
+    loadTree(path, true, {navOnly: true}).then(() => { if (intent === viewSeq) showLog(); });
     return;
   }
   if (typeof loadFile === "function") loadFile(path, true);
