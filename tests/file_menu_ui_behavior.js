@@ -66,7 +66,7 @@ const check = (cond, msg) => { if (!cond) failures.push(msg); };
   const selected = () => g("selectedActionPaths()").join();
   async function dialogSubmit(values) {  // 開いたダイアログの入力欄 (チェックボックスも) に入れて送信する。ダイアログを開いた直後の入力を返す
     if (!await until(() => $("dlg"), "ダイアログが開く")) throw new Error("no dialog");
-    const initial = {title: $("dlg").textContent.replace(/\s+/g, " ").slice(0, 160)};
+    const initial = {title: $("dlg").textContent.replace(/\s+/g, " ").slice(0, 400)};
     Object.keys(values).forEach(name => {
       const el = $("dlg").querySelector("input[name=" + name + "]");
       initial[name] = el ? (el.type === "checkbox" ? el.checked : el.value) : null;
@@ -165,6 +165,13 @@ const check = (cond, msg) => { if (!cond) failures.push(msg); };
   init = await dialogSubmit({cached: true});
   check(init.cached === null, "未追跡のファイルの削除には、--cached の選択を出さない: " + JSON.stringify(init));
   await until(() => !ex("gone.txt"), "未追跡の gone.txt が削除される");
+  await settle();
+  // 追跡中と未追跡が混ざったフォルダ: 未追跡のものも含めて、フォルダごと消える。ダイアログは、その旨を伝える
+  menuOn(side("mixdir")); pick("delete");
+  init = await dialogSubmit({cached: false});
+  check(/entirely/i.test(init.title) && /cannot be restored/i.test(init.title), "削除のダイアログは、フォルダごと消えることと、未追跡のものは戻せないことを伝える: " + init.title);
+  await until(() => !ex("mixdir"), "混ざったフォルダが、フォルダごと削除される");
+  check(status().includes("D  mixdir/t.txt"), "追跡中の分は git rm される: " + status());
   await settle();
   // --cached: 作業ツリーのファイルは残す
   click(side("sub")); await until(() => side("sub/g.txt"), "sub を展開する");

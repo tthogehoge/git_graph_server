@@ -22,8 +22,8 @@ class FileMenuUiTests(unittest.TestCase):
     いろいろなステージの状態のファイルに対して、実サーバー (別プロセス) と実際の /files ページ (jsdom) で通しで操作する。"""
 
     def setUp(self):
-        files = {"a.txt": "a base\n", "b.txt": "b base\n", "c.txt": "c base\n", "d.txt": "d base\n", "dir/e.txt": "e base\n", "dir/f.txt": "f base\n", "sub/g.txt": "g base\n"}
-        self.repo, self.port = start_ui_server(self, files, {"new.txt": "new\n", "gone.txt": "gone\n"})  # new.txt / gone.txt は未追跡
+        files = {"a.txt": "a base\n", "b.txt": "b base\n", "c.txt": "c base\n", "d.txt": "d base\n", "dir/e.txt": "e base\n", "dir/f.txt": "f base\n", "sub/g.txt": "g base\n", "mixdir/t.txt": "t base\n"}
+        self.repo, self.port = start_ui_server(self, files, {"new.txt": "new\n", "gone.txt": "gone\n", "mixdir/u.txt": "u\n"})  # new.txt / gone.txt / mixdir/u.txt は未追跡
 
         def git(*args):
             subprocess.run(["git", "-C", self.repo, *args], check=True, capture_output=True)

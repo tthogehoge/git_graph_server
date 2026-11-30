@@ -314,6 +314,45 @@ class EngineTests(unittest.TestCase):
         status = self.git("status", "--porcelain")
         self.assertIn("a.txt", status)
 
+    def test_files_delete_of_a_mixed_folder_removes_the_whole_folder(self):
+        self.commit_file(".gitignore", "*.log\n", "ignore logs")
+        self.commit_file("mix/tracked.txt", "t\n", "add tracked")
+        self.commit_file("keep/k.txt", "k\n", "add keep")
+        self.write("mix/untr.txt", "u\n")  # 未追跡
+        self.write("mix/sub/deep.txt", "d\n")  # 未追跡のサブフォルダ (中は未追跡だけ)
+        self.write("mix/debug.log", "l\n")  # 無視されるもの
+
+        r = self.do("/api/files-delete", {"paths": ["mix"]})
+        self.assertTrue(r["ok"])
+        self.assertFalse(self.exists("mix"))  # 未追跡・無視のものも含めて、フォルダごと消える
+        self.assertEqual(self.read("keep/k.txt"), "k\n")  # ほかのフォルダには触らない
+        self.assertEqual(self.git("status", "--porcelain").strip(), "D  mix/tracked.txt")
+
+        self.assertTrue(self.undo()["ok"])  # 元に戻せるのは、追跡中の分だけ
+        self.assertEqual(self.read("mix/tracked.txt"), "t\n")
+        self.assertFalse(self.exists("mix/untr.txt") or self.exists("mix/sub") or self.exists("mix/debug.log"))
+
+    def test_files_delete_of_a_folder_and_a_file_in_it_and_plain_tracked_folders(self):
+        self.commit_file("d/a.txt", "a\n", "add a")
+        self.commit_file("d/e/b.txt", "b\n", "add b")
+        self.commit_file("t/c.txt", "c\n", "add c")
+        self.write("d/u.txt", "u\n")
+
+        r = self.do("/api/files-delete", {"paths": ["d", "d/a.txt", "t/c.txt"]})  # フォルダと、その中のファイルを両方選んでも、よい
+        self.assertTrue(r["ok"])
+        self.assertFalse(self.exists("d"))
+        self.assertFalse(self.exists("t/c.txt"))
+        self.assertTrue(self.undo()["ok"])
+        self.assertEqual((self.read("d/a.txt"), self.read("d/e/b.txt"), self.read("t/c.txt")), ("a\n", "b\n", "c\n"))
+
+    def test_files_delete_cached_of_a_mixed_folder_keeps_every_file_on_disk(self):
+        self.commit_file("mix/tracked.txt", "t\n", "add tracked")
+        self.write("mix/untr.txt", "u\n")
+
+        r = self.do("/api/files-delete", {"paths": ["mix"], "cached": True})
+        self.assertTrue(r["ok"])
+        self.assertEqual((self.read("mix/tracked.txt"), self.read("mix/untr.txt")), ("t\n", "u\n"))  # --cached は、作業ツリーを消さない
+        self.assertEqual(sorted(self.git("status", "--porcelain").splitlines()), ["?? mix/", "D  mix/tracked.txt"])
 
     def test_move_many_into_a_directory_is_one_undoable_operation(self):
         self.commit_file("a.txt", "a\n", "add a")

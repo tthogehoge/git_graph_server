@@ -274,7 +274,8 @@ def _delete_untracked_path(path):
            detail=lambda paths, cached=False, *_, **__: f"{len(paths)}" if isinstance(paths, list) else "")
 def delete_paths(paths, *, cached=False):
     """選択したパスを削除する。
-    cached=False: 追跡中は git rm -f -r、未追跡はディスクから消す。
+    cached=False: 追跡中は git rm -f -r、未追跡はディスクから消す。追跡中のフォルダは、中に追跡していないもの
+    (未追跡・無視されるもの) が混ざっていても、フォルダごと消す (追跡中の分は、元に戻すで戻せる。残りは戻せない)。
     cached=True: 追跡中だけ git rm --cached -f -r (作業ツリーは残す)。未追跡は対象外。
     戻り値: {"count", "tracked", "untracked", "cached"}。"""
     if not state.WIP_ENABLED:
@@ -304,6 +305,6 @@ def delete_paths(paths, *, cached=False):
     if tracked_paths:
         for i in range(0, len(tracked_paths), _STEP):
             run_git_write("rm", "-q", "-f", "-r", "--", *tracked_paths[i:i + _STEP], literal=True)
-    for p in untracked_paths:
+    for p in untracked_paths + tracked_paths:  # 追跡中のフォルダは、git rm のあとに、追跡していないものが残る。フォルダごと消す
         _delete_untracked_path(p)
     return {"count": len(paths), "tracked": len(tracked_paths), "untracked": len(untracked_paths), "cached": False}
