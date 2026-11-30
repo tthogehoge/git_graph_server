@@ -59,6 +59,10 @@ const MOVE_MIME = "application/x-git-graph-move";
   const settled = () => until(() => g("moving") === false && !d.querySelector("#list .side-note"), "移動の後始末が終わる");
   const selectedPath = () => { const e = d.querySelector("#list .entry.selected"); return e ? e.dataset.path : null; };
 
+  // 右クリックメニュー (ファイル操作): 行の上で contextmenu を起こし、メニューの項目を押す
+  const rightClick = el => { const ev = new w.MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 20, clientY: 20}); el.dispatchEvent(ev); return ev; };
+  const menuOpen = () => !$("fileTreeMenu").hidden;
+  const closeMenu = () => { if (menuOpen()) d.dispatchEvent(new w.KeyboardEvent("keydown", {key: "Escape", bubbles: true})); };
   // ドラッグ&ドロップ: jsdom には DataTransfer が無いので、同じ入れ物を dragstart / dragover / drop に渡す
   function fakeTransfer() {
     const store = {};
@@ -202,7 +206,10 @@ const MOVE_MIME = "application/x-git-graph-move";
   click(side("m3.txt"), {shiftKey: true});
   check(selectedPaths() === "m1.txt,m2.txt,m3.txt", "Shift + クリックは、範囲を選ぶ: " + selectedPaths());
   check(g("currentFile") === "m1.txt", "選ぶだけでは、右ペインは動かない");
-  check(!$("selMoveBtn").disabled, "選ぶと、「移動…」が使える");
+  rightClick(side("m2.txt"));  // 選んだ行の上で右クリック: 選択を保ったまま、メニューが開く
+  check(menuOpen() && !$("ftmMove").disabled && selectedPaths() === "m1.txt,m2.txt,m3.txt", "選んだ行の右クリックでメニューが開き、選択は保たれ、「移動…」が使える: " + selectedPaths());
+  closeMenu();
+  check(!menuOpen(), "Esc でメニューが閉じる");
   d.dispatchEvent(new w.KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
   side("m1.txt").dispatchEvent(new w.KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
   check(selectedPaths() === "", "Esc で、選択を解く");
@@ -221,18 +228,17 @@ const MOVE_MIME = "application/x-git-graph-move";
   click(side("dest/m3.txt"), {ctrlKey: true});  // m3 を加える
   check(selectedPaths() === "dest/m2.txt,dest/m3.txt", "(m2 と m3 を選ぶ): " + selectedPaths());
   clearToasts();
-  $("selMoveBtn").click();
+  rightClick(side("dest/m3.txt"));
+  $("ftmMove").click();  // 右クリックメニューの「移動…」
   const initial = await dialogSubmit({dir: "moved/inner"});
   check(initial.dir === g("current"), "ダイアログの既定は、右ペインで開いているフォルダ: " + JSON.stringify(initial));
   await until(() => ex("moved/inner/m2.txt") && ex("moved/inner/m3.txt"), "入力したフォルダ (無ければ作る) へ移る");
   await settled();
   check(!!side("moved/inner/m2.txt"), "左のツリーで、移した先まで展開する");
-  // 何も選んでいないとき: 案内を出す
-  w.eval("sideMulti.clear(); applySideMulti(); selectEntry(null)");
-  clearToasts();
-  $("selMoveBtn").click();
-  await until(() => toast("error"), "選んだものが無いときの案内");
-  check(/Nothing to move/.test(toast("error")) && !$("dlg"), "選んだものが無ければ、案内を出して、ダイアログは開かない: " + toast("error"));
+  // ルートの行 (選んだものが無い) の右クリックでは、「移動…」は押せない
+  rightClick(side(""));
+  check(menuOpen() && $("ftmMove").disabled, "ルートの行の右クリックでは、「移動…」は押せない");
+  closeMenu();
 
   // ---- 9. 閉じたフォルダの上にしばらくいると開く ----
   if (side("a/sub")) click(side("a"));  // a をたたむ

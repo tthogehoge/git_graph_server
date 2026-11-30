@@ -220,7 +220,8 @@ class DiffEditorPageTests(unittest.TestCase):
         html = pages.read_asset("files/files.html")
         self.assertIn('<link rel="stylesheet" href="/static/files/files.css">', html)
         self.assertIn('<script src="/static/files/js/01_core.js">', html)
-        self.assertLess(html.count("\n"), 60)
+        skeleton = [line for line in html.splitlines() if not line.startswith(("<script", "<link"))]  # script / link の行 (JS の分割で増える) を除いて、骨組みだけ
+        self.assertLess(len(skeleton), 40)
         page = pages.render_files_page()
         for marker in ("/*__FLAGS__*/", "/*__MENUBAR_DIALOG__*/", "<!--__WIP_DIFF_REMOTE__-->"):
             self.assertNotIn(marker, page)
@@ -309,12 +310,13 @@ class DiffEditorPageTests(unittest.TestCase):
         self.assertIn('row.querySelector("a[href^=\'/files?\']")', files_html)
         self.assertNotIn("wipHeadFiles[+row.dataset.k]", files_html)
         self.assertIn("selBar.hidden = !wipSelectionEnabled();", files_html)
-        self.assertIn('const check = f => \'<td class="fk"><input type="checkbox"', files_html)
-        self.assertIn('class="changeall"', files_html)
-        self.assertIn("function syncChangeGroupChecks()", files_html)
-        self.assertIn("desiredStageChecked(f.wip, f.path)", files_html)
-        self.assertIn('runSel("/api/stage", plan', files_html)
-        self.assertNotIn("function activeSelectionBoxes()", files_html)  # すべて選択チェックは削除した
+        self.assertNotIn("const check = f =>", files_html)  # 左ペインの変更ファイルの一覧に、ステージのチェックボックスは無い (状態はアイコンで見て、操作は右クリックメニュー)
+        self.assertNotIn('class="ck"', files_html)  # 左のツリーにも無い (右ペインのコミット用のパネル wip_panel.js のチェックは、コミットするファイルの選択で、別)
+        self.assertNotIn("changeall", files_html)
+        self.assertNotIn("function syncChangeGroupChecks()", files_html)
+        self.assertNotIn("function activeSelectionBoxes()", files_html)
+        self.assertIn('runSel("/api/stage", {stage_paths: plan.stage_paths, unstage_paths: []}', files_html)  # git add と git reset は別の項目
+        self.assertIn('runSel("/api/stage", {stage_paths: [], unstage_paths: plan.unstage_paths}', files_html)
         self.assertIn('id="wipCommitView"', page)
         self.assertNotIn('id="wipCommitOpen"', files_html)
         self.assertIn("return wipCommitPanel.render(document.getElementById(\"wipCommitPanel\"), {});", files_html)

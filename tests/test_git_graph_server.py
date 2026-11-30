@@ -1439,15 +1439,20 @@ class GitWriteApiIntegrationTests(unittest.TestCase):
                          ["?? fresh.txt", "?? tracked.txt"])
         self.assertEqual(self.read_file("fresh.txt"), "fresh\n")
 
-    def test_files_page_has_checkbox_add_rm_controls(self):
+    def test_files_page_has_a_context_menu_for_file_operations_instead_of_stage_checkboxes(self):
         page = viewer.render_files_page()
 
-        for element in ('id="selBar"', 'id="selCommitBtn"', 'id="selAddBtn"', 'id="selRmBtn"', 'id="selRmCachedBtn"'):
+        for element in ('id="selBar"', 'id="selCommitBtn"', 'id="fileTreeMenu"', 'id="ftmAdd"', 'id="ftmReset"', 'id="ftmCheckout"', 'id="ftmDelete"',
+                        'id="ftmMove"', 'id="ftmNewFile"', 'id="ftmNewDir"', 'id="ftmLog"'):
             self.assertIn(element, page)
-        self.assertLess(page.index('id="selCommitBtn"'), page.index('id="selAddBtn"'))  # コミットボタンはステージボタンの左
-        self.assertNotIn('id="selAll"', page)
-        self.assertIn('"/api/stage"', page_with_assets(page, ("js",)))
-        self.assertIn("recursive: true", page_with_assets(page, ("js",)))
+        order = [page.index(f'id="{name}"') for name in ("ftmAdd", "ftmReset", "ftmCheckout", "ftmDelete")]
+        self.assertEqual(order, sorted(order))  # git add の次が git reset
+        for gone in ('id="selAddBtn"', 'id="selRmBtn"', 'id="selRmCachedBtn"', 'id="selMoveBtn"', 'id="selAll"'):
+            self.assertNotIn(gone, page)  # 選択バーのボタンは、右クリックメニューに移した
+        js = page_with_assets(page, ("js",))
+        for api in ('"/api/stage"', '"/api/discard"', '"/api/files-delete"', '"/api/file-move"', '"/api/files-copy"'):
+            self.assertIn(api, js)
+        self.assertNotIn('class="ck"', js)  # 左のツリーに、ステージのチェックボックスは無い
 
     def test_wip_patch_includes_staged_unstaged_and_untracked_without_touching_index(self):
         self.write_file("tracked.txt", "staged\n")
