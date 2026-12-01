@@ -531,6 +531,7 @@ content.addEventListener("click", ev => {
     const st = currentFile
       ? {path: current, file: currentFile, view: currentView || "log", viaPush: true}
       : {path: current, dirlog: true, viaPush: true};
+    if (history.state && history.state.logScroll) st.logScroll = history.state.logScroll;  // スクロール位置も残す (戻るで戻ったときに showLogList が復元する)
     history.pushState(st, "", location.href);
   }
   if (!currentFile) {  // ディレクトリのログの項目: そのコミットでのディレクトリを開く

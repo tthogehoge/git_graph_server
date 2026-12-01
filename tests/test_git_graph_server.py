@@ -2139,6 +2139,18 @@ class GitWriteApiIntegrationTests(unittest.TestCase):
             for lang in ("en", "ja"):
                 self.assertIn('"%s":' % key, (Path(viewer.__file__).parent / "locales" / (lang + ".json")).read_text(encoding="utf-8"))
 
+    def test_files_log_restores_the_scroll_position_when_going_back(self):
+        # コミットを選んで別の表示へ移り、戻るで戻ったとき、ログのスクロール位置が先頭に戻らないようにする
+        src = (Path(viewer.__file__).parent / "static" / "files" / "js" / "07_boot.js").read_text(encoding="utf-8")
+        body = src[src.index("function showLogList(path, alive, search)"):src.index("CommitLog.bindSearch(content")]
+        self.assertIn("history.state.logScroll", body)  # 戻るで戻ったとき、履歴に残した位置へ戻す
+        self.assertIn("logFresh ? 0 :", body)  # 検索し直したときは先頭から
+        self.assertIn("m.scrollTop = Math.max(0, Math.min(restoreTop, m.scrollHeight - m.clientHeight));", body)  # 行が足りなければ、次のページでも戻す
+        listener = src[src.index('document.getElementById("main").addEventListener("scroll"'):src.index("fileCommitLogBtn.onclick")]
+        self.assertIn('history.replaceState(Object.assign({}, history.state, {logScroll:', listener)  # スクロールしたら位置を履歴に残す
+        click = (Path(viewer.__file__).parent / "static" / "files" / "js" / "06_edit.js").read_text(encoding="utf-8")
+        self.assertIn("st.logScroll = history.state.logScroll", click)  # 初期表示のログから移るときも、履歴に位置を残す
+
     def test_files_menubar_git_operations_are_wired_and_their_texts_are_provided(self):
         import re
         from git_graph import pages

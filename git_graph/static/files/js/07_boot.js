@@ -93,7 +93,7 @@ function loadFileCommitLog() {  // 右ペインに、通常のコミットログ
   title.textContent = t("commit_log_title", {rev: rev.slice(0, 7)});
   showLogList("", () => currentFile === path && currentView === "clog");
 }
-let logCtx = null, logPager = null;  // logCtx: 表示中のログ (検索し直すときに使う)、logPager: 続きの読み込み
+let logCtx = null, logPager = null, logFresh = false;  // logCtx: 表示中のログ (検索し直すときに使う)、logPager: 続きの読み込み、logFresh: 検索し直し (戻るでの復元ではない)
 function showLogList(path, alive, search) {  // 右ペインに git log を出す (path: 空ならパスで絞らない通常のコミットログ)。alive: 別の表示に移っていたら false (古い応答を捨てる)
   // 続きの読み込み (無限スクロール) と検索は、グラフ画面のログと共通 (commit_log.js)
   const rev = logHash();
@@ -109,6 +109,9 @@ function showLogList(path, alive, search) {  // 右ペインに git log を出�
   const rows = content.querySelector("table.log tbody"), count = content.querySelector("#logCount"), sentinel = content.querySelector("#logSentinel");
   const searchP = CommitLog.searchParams(search);
   if (search) content.querySelector("#logSearch input").focus({preventScroll: true});
+  // 戻るで戻ったときは、前に見ていた位置 (history.state.logScroll) まで行を足しながら戻す。検索し直したときは先頭から
+  let restoreTop = logFresh ? 0 : (history.state && history.state.logScroll) || 0;
+  logFresh = false;
   // マージグラフを付けるのは、パスで絞らない通常のコミットログだけ (グラフ画面と同じ。パスで絞ると親が途中で抜けるので描けない。検索結果も途中のコミットが抜ける)
   const graphRow = !path && !search
     ? logGraph({host: content, rows: () => rows, target: () => (LogSel.load() || {}).actionHash || ""}) : null;
@@ -122,14 +125,35 @@ function showLogList(path, alive, search) {  // 右ペインに git log を出�
       if (graphRow) graphRow.sync();  // 行が増えた: 長い線の描き直しと、操作の対象の線
       count.textContent = CommitLog.countText(search, pg.done, pg.skip, pg.total);
       sentinel.textContent = pg.done ? (pg.skip === 0 ? t("none") : "") : t("loading");
+      if (restoreTop > 0) {  // 戻り先の位置へ (まだ行が足りなければ、次のページでもう一度戻す)
+        const m = document.getElementById("main");
+        m.scrollTop = Math.max(0, Math.min(restoreTop, m.scrollHeight - m.clientHeight));
+        if (m.scrollTop >= restoreTop - 1 || pg.done) restoreTop = 0;
+      }
     },
     onError: e => { sentinel.textContent = t("error") + e.message; },
   });
   pg.watch();
 }
 CommitLog.bindSearch(content, {
-  apply: search => { if (logCtx) showLogList(logCtx.path, logCtx.alive, search); },
+  apply: search => {
+    if (!logCtx) return;
+    logFresh = true;  // 検索し直しは、戻るでの復元ではない (先頭から)
+    showLogList(logCtx.path, logCtx.alive, search);
+  },
   toggled: () => { if (logGraphCur) logGraphCur.sync(); },  // 検索欄を開閉すると行が下へずれるので、選択中の線 (ログ全体にかぶせた svg) を描き直す
+});
+// ログをスクロールしたら、その位置を履歴に残す (コミットを選んで別の表示へ移ったあと、戻るで戻ったときに showLogList が復元する)
+let logScrollQueued = false;
+document.getElementById("main").addEventListener("scroll", () => {
+  const onLog = currentFile ? (currentView === "log" || currentView === "clog") : (dirLogOn || commitLogOn);
+  if (logScrollQueued || !logPager || !onLog) return;
+  logScrollQueued = true;
+  requestAnimationFrame(() => {
+    logScrollQueued = false;
+    if (!logPager) return;
+    history.replaceState(Object.assign({}, history.state, {logScroll: document.getElementById("main").scrollTop}), "");
+  });
 });
 fileCommitLogBtn.onclick = () => { if (currentFile) openView("clog"); };  // 通常のコミットログは右ペインに出す (履歴に積むので、戻るで元の表示へ戻れる)
 dirCommitLogBtn.onclick = openCommitLogView;
