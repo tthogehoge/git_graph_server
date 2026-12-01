@@ -248,8 +248,10 @@ function loadTree(path, push, opts) {  // 右ペインのディレクトリ (cur
   current = path;
   dirEntries = null;
   if (push) history.pushState({path: path, file: currentFile, view: currentView}, "", pageUrl(path, currentFile, currentView));
-  return api("/api/tree", {hash: hash, path: path}).then(r => {
-    if (seq !== treeSeq) return;  // あとから別の読み込みが始まった: この古い応答では、dirEntries などを上書きしない
+  const request = api("/api/tree", {hash: hash, path: path}).then(r => {
+    // あとから別の読み込みが始まった: この古い応答では、dirEntries などを上書きしない。この続き (一覧を描くなど) は、最新の読み込みが
+    // 終わってから動かす (すぐ動くと、最新の読み込みの途中で dirEntries が空のまま何も描かずに終わり、右ペインが空のまま残る)
+    if (seq !== treeSeq) return latestTree;
     dirEntries = r.entries;
     // loadWipChanges を待たないと、直後の status 再取得と順序が狂い staged が一覧に出ないことがある
     let wipLoad = Promise.resolve();
@@ -272,11 +274,13 @@ function loadTree(path, push, opts) {  // 右ペインのディレクトリ (cur
     const side = opts && opts.navOnly && sideData.has("") ? Promise.resolve(markSideTree()) : refreshSideTree();
     return Promise.all([wipLoad, side]);
   }).catch(e => {
-    if (seq !== treeSeq) return;  // 古い読み込みの失敗では、何もしない
+    if (seq !== treeSeq) return latestTree;  // 古い読み込みの失敗では、何もしない (続きは、最新の読み込みが終わってから)
     // 対象ファイルの親ディレクトリがこのコミットに無いとき (ログから古いコミットを選んだ場合など) はルートを表示する
     if (path) return loadTree("", false, opts);
     showError(e);
   });
+  latestTree = request;
+  return request;
 }
 fileDownloadBtn.onclick = () => {  // Content-Disposition: attachment なので、画面は移動せず保存される
   if (currentFile) location.href = "/download?" + new URLSearchParams({hash: hash, path: currentFile});

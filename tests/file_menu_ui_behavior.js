@@ -42,8 +42,14 @@ const check = (cond, msg) => { if (!cond) failures.push(msg); };
   let confirmAnswer = true;
   w.confirm = m => { confirms.push(m); return confirmAnswer; };
   const realFetch = w.fetch;
-  w.delayRules = [];  // {test: URL -> 真偽, ms}: 当たる通信の応答を遅らせる (応答の順番が入れ替わる競合を、決定的に起こす)
-  w.fetch = (u, o) => { const rule = w.delayRules.find(r => r.test(String(u))); return rule ? sleep(rule.ms).then(() => realFetch(u, o)) : realFetch(u, o); };
+  w.delayRules = [];  // {test: URL -> 真偽, ms, once}: 当たる通信の応答を遅らせる (応答の順番が入れ替わる競合を、決定的に起こす)。once なら、1 回だけ
+  w.fetch = (u, o) => {
+    const i = w.delayRules.findIndex(r => r.test(String(u)));
+    if (i < 0) return realFetch(u, o);
+    const rule = w.delayRules[i];
+    if (rule.once) w.delayRules.splice(i, 1);
+    return sleep(rule.ms).then(() => realFetch(u, o));
+  };
   const toasts = () => [...d.querySelectorAll("#statusToasts .status-toast")].map(e => e.className.replace("status-toast", "").trim() + ":" + e.dataset.message).join(" | ");
   async function until(cond, what) {
     for (let i = 0; i < 400; i++) { try { if (cond()) return true; } catch (e) { /* まだ準備中 */ } await sleep(20); }
@@ -244,6 +250,19 @@ const check = (cond, msg) => { if (!cond) failures.push(msg); };
   w.delayRules.length = 0;
   check(g("current") === "" && !g("dirLogOn") && !!right("a.txt") && g("dirEntries.some(e => e.name === 'a.txt')"),
         "あとから頼んだルートの一覧が残る (遅れて届いた dir の応答とログは、上書きしない): " + JSON.stringify({current: g("current"), dirLogOn: g("dirLogOn"), entries: g("dirEntries.map(e => e.name)")}));
+
+  // ---- 13. 読み込みが重なっても、右ペインの一覧は出る ----
+  // 起動時の復元 (loadTree の続きに showDir) と、WIP パネルなどの更新 (loadTree だけ) が重なり、先に終わった古い読み込みの続きが、
+  // 何も描かずに終わると、右ペインが「ファイルを選択してください」のまま残る
+  w.eval("clearFile()");
+  $("content").textContent = "";
+  const treeRoot = u => /\/api\/tree\?.*path=$/.test(u);
+  w.delayRules.push({test: treeRoot, ms: 300, once: true}, {test: treeRoot, ms: 900, once: true});  // 1 つ目は先に、2 つ目はあとに終わる
+  w.eval('loadTree("", false).then(showDir)');  // 復元と同じ呼び方
+  await sleep(60);
+  w.eval('loadTree("", false)');  // 更新 (一覧は描かない呼び方)
+  await sleep(1600);
+  check(!!right("a.txt") && g("dirEntries.length") > 3, "読み込みが重なっても、右ペインの一覧が出る (起動直後の案内文のまま残らない): " + $("content").textContent.replace(/\s+/g, " ").slice(0, 60));
 
   if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
   console.log("ok");
