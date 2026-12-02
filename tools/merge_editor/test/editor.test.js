@@ -447,6 +447,34 @@ test("diff editor: old | new side by side, read-only, changed lines marked, high
   ed.destroy();
 });
 
+// あちこちに少しずつ変更があるファイル: CodeMirror の既定 (scanLimit: 500) では、最初の変更から最後の変更までが、丸ごと 1 つの変更になっていた
+function scatteredEdits() {
+  const a = Array.from({length: 2000}, (_, i) => `function handler_${i}(request, response) { const value = compute(${i}, request.params.id); return response.json({id: ${i}, value}); }`);
+  const b = a.slice();
+  b[10] = b[10].replace("compute", "compute2");
+  for (let k = 0; k < 40; k++) b[100 + k * 40] = b[100 + k * 40].replace("response.json", "response.status(200).json");
+  b[1520] = "// new comment\n" + b[1520];  // 書き換えた行 (100 + 40 の倍数) の隣ではなく、離れた所に足す
+  return {old: a.join("\n") + "\n", new: b.join("\n") + "\n"};
+}
+
+test("diff editor: scattered edits stay separate changes (the default diff turned everything after the first change into one change)", () => {
+  const w = load(TEXT_BUNDLE);
+  const t = scatteredEdits();
+  const ed = w.GGText.createDiffEditor({parent: w.document.getElementById("top"), old: t.old, new: t.new, path: "x.js", collapse: true});
+  assert.equal(ed.chunkCount(), 42);  // 10 行目・40 か所・追加した 1 行。変更した行だけが変更で、あいだは変更ではない
+  ed.destroy();
+});
+
+test("merge editor: ours | theirs and the result panes use the same precise diff", () => {
+  const w = load(MERGE_BUNDLE);
+  const t = scatteredEdits();
+  const ed = w.GGMerge.createMergeEditor({
+    top: w.document.getElementById("top"), result: w.document.getElementById("result"), ours: t.old, theirs: t.new, text: t.new, labels: {}, onChange: () => {},
+  });
+  assert.equal(ed.topView.chunks.length, 42);  // ours と theirs の差
+  ed.destroy();
+});
+
 test("diff editor: jump moves between changes and wraps around; no changes → false", () => {
   const w = load(TEXT_BUNDLE);
   const old = Array.from({length: 40}, (_, i) => "line " + i).join("\n") + "\n";

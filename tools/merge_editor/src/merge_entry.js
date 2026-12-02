@@ -11,6 +11,7 @@ import {Annotation, EditorState, StateField} from "@codemirror/state";
 import {Decoration, drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, WidgetType} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, redo, undo} from "@codemirror/commands";
 import {getChunks, goToNextChunk, goToPreviousChunk, MergeView} from "@codemirror/merge";
+import {PRECISE_DIFF} from "./precise_diff.js";
 import {highlightSelectionMatches, search, searchKeymap} from "@codemirror/search";
 import {CHOICES, findConflicts, resolution, resolveAll} from "./conflicts.js";
 import {THEME, VIEW_SIZE} from "./theme.js";
@@ -170,7 +171,7 @@ export function createMergeEditor(opts) {
   const topView = new MergeView({
     a: {doc: opts.ours, extensions: readOnly},
     b: {doc: opts.theirs, extensions: readOnly},
-    parent: opts.top, highlightChanges: true, gutter: true,
+    parent: opts.top, highlightChanges: true, gutter: true, diffConfig: PRECISE_DIFF,
   });
 
   let view = null;
@@ -260,7 +261,7 @@ export function createBaseMergeEditor(opts) {
   const makePair = (parent, sideDoc, sideName, self, peer, withHistory) => {
     const mergeView = new MergeView({
       a: {doc: sideDoc, extensions: side}, b: {doc: opts.text, extensions: resultExtensions(self, peer, withHistory)},
-      parent: parent, revertControls: "a-to-b", renderRevertControl: renderArrow, highlightChanges: true, gutter: true,
+      parent: parent, revertControls: "a-to-b", renderRevertControl: renderArrow, highlightChanges: true, gutter: true, diffConfig: PRECISE_DIFF,
     });
     const revertDOM = mergeView.dom.querySelector(".cm-merge-revert");
     const result = mergeView.b;

@@ -5,6 +5,7 @@ import {drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers} fro
 import {defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab} from "@codemirror/commands";
 import {indentUnit} from "@codemirror/language";
 import {getChunks, goToNextChunk, goToPreviousChunk, MergeView} from "@codemirror/merge";
+import {PRECISE_DIFF} from "./precise_diff.js";
 import {highlightSelectionMatches, search, searchKeymap} from "@codemirror/search";
 import {Vim, vim} from "@replit/codemirror-vim";
 import {languageExtensions, languageName} from "./languages.js";
@@ -151,7 +152,7 @@ export function createDiffEditor(opts) {
   ];
   const view = new MergeView({
     a: {doc: opts.old, extensions: aExt}, b: {doc: opts.new, extensions: bExt},
-    parent: opts.parent, highlightChanges: true, gutter: true,
+    parent: opts.parent, highlightChanges: true, gutter: true, diffConfig: PRECISE_DIFF,
     collapseUnchanged: opts.collapse ? {margin: 3, minSize: 4} : undefined,
   });
   const chunkCount = () => { const chunks = getChunks(view.b.state); return chunks ? chunks.chunks.length : 0; };
