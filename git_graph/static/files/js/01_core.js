@@ -16,7 +16,10 @@ function refreshUndoButtonsSafe() {
   return Promise.resolve();
 }
 
-const qs = new URLSearchParams(location.search), hash = qs.get("hash"), fileViewTab = qs.get("file_view") === "1";
+const qs = new URLSearchParams(location.search), fileViewTab = qs.get("file_view") === "1";
+// 表示中のコミット。ログをカーソルで選ぶと切り替わる (URL も replace する)
+let hash = qs.get("hash");
+
 const compareFrom = qs.get("dfrom") || "", compareTo = qs.get("dto") || "";
 const sideTabs = document.getElementById("sideTabs"), sideTreeBtn = document.getElementById("sideTreeBtn"), sideChangesBtn = document.getElementById("sideChangesBtn"), changesEl = document.getElementById("changes");
 const fileViewEl = document.getElementById("fileView"), wipCommitView = document.getElementById("wipCommitView");
@@ -128,8 +131,8 @@ if (commitEl) {
     }
   });
 }
-const CAN_EDIT = CAN_COPY && hash === "WIP";  // 作業ツリーのファイルだけ編集できる (書き込みが有効なとき)
-const isWip = hash === "WIP";  // 作業ツリーのファイルを表示する
+let isWip = hash === "WIP";  // 作業ツリーのファイルを表示する (ログのカーソルでコミットへ移ると false)
+let CAN_EDIT = CAN_COPY && isWip;  // 作業ツリーのファイルだけ編集できる (書き込みが有効なとき)
 (function () {  // グラフへ戻るとき、このコミットの選択を復元する
   const g = document.getElementById("navGraphBtn");
   if (g && hash) g.href = isWip ? "/?select_wip=1" : "/?select_hash=" + encodeURIComponent(hash);  // WIP もコミットも、戻ったグラフで同じ選択にする
@@ -263,12 +266,65 @@ document.getElementById("wipCommitBack").onclick = () => {
   history.replaceState({path: current, file: currentFile, view: currentView}, "", "?" + params);
   showFilePane();
 };
+function switchViewCommit(h, opts) {
+  // ログなどで別コミットを選んだとき、表示中のコミットを切り替える。
+  // opts.keepLog: 右ペインのログはそのまま (左ペインと URL だけ合わせる)
+  if (!h || h === hash) return Promise.resolve();
+  hash = h;
+  isWip = (h === "WIP");
+  CAN_EDIT = CAN_COPY && isWip;
+  if (window.mbSetTarget && h !== "WIP") window.mbSetTarget(h);
+  // URL の hash を差し替え (戻る履歴は増やさない)。ログ表示中なら view を残す
+  const p = new URLSearchParams(location.search);
+  p.set("hash", h);
+  if (opts && opts.keepLog && currentFile) {
+    if (currentView === "log" || currentView === "clog") p.set("view", currentView);
+    p.set("file", currentFile);
+    if (current) p.set("path", current);
+  } else if (opts && opts.keepLog && !currentFile) {
+    if (dirLogOn) p.set("view", commitLogOn ? "clog" : "log");
+    if (current) p.set("path", current);
+  }
+  if (fileViewTab) p.set("file_view", "1");
+  const st = history.state && typeof history.state === "object" ? Object.assign({}, history.state) : {};
+  st.path = current; st.file = currentFile; st.view = currentView;
+  if (dirLogOn) st.dirlog = true;
+  history.replaceState(st, "", "?" + p.toString());
+  // 左上のグラフへのリンクも、いまのコミットに合わせる
+  const g = document.getElementById("toGraph");
+  if (g) g.href = isWip ? "/?select_wip=1" : "/?select_hash=" + encodeURIComponent(hash);
+  // 左ペインをこのコミットに合わせる
+  const treeP = (typeof loadTree === "function")
+    ? loadTree(current || "", false, {navOnly: false, skipWipChanges: true})
+    : Promise.resolve();
+  if (isWip) {
+    if (typeof loadWipChanges === "function") loadWipChanges();
+    else if (typeof renderWipChanges === "function") renderWipChanges();
+  } else if (typeof loadCommitChanges === "function") {
+    loadCommitChanges();
+  }
+  // 編集ボタンなど、作業ツリー専用の有効/無効を合わせる
+  if (typeof fileEditBtn !== "undefined" && fileEditBtn) {
+    fileEditBtn.disabled = !CAN_EDIT || (fileData && fileData.binary);
+  }
+  if (typeof fileExtEditBtn !== "undefined" && fileExtEditBtn) {
+    fileExtEditBtn.disabled = !(typeof DESKTOP !== "undefined" && DESKTOP && isWip);
+  }
+  return treeP.catch(() => {});
+}
+
+let commitChangesSeq = 0;
 function loadCommitChanges() {  // このコミットで変更されたファイル (差分ボタンを出すかどうかに使う)
   if (isWip || !hash) return;
+  const seq = ++commitChangesSeq, loadHash = hash;
+  commitChanges = null;
+  commitFiles = [];
+  if (typeof renderChanges === "function") renderChanges();  // 読み込み中
   const load = compareFrom && compareTo
     ? api("/api/compare", {from: compareFrom, to: compareTo})
-    : api("/api/commit", {hash: hash});
+    : api("/api/commit", {hash: loadHash});
   load.then(c => {
+    if (seq !== commitChangesSeq || hash !== loadHash) return;  // より新しい切替が始まっている
     if (compareFrom && compareTo) {
       updateCommitHeader({type: "compare", from: c.from, to: c.to});
     } else {
@@ -276,14 +332,17 @@ function loadCommitChanges() {  // このコミットで変更されたファイ
     }
     commitChanges = {};
     commitDirs = new Set();
-    commitFiles = c.files;
-    c.files.forEach(f => {
+    commitFiles = c.files || [];
+    commitFiles.forEach(f => {
       commitChanges[f.path] = f;
       for (let i = f.path.indexOf("/"); i > 0; i = f.path.indexOf("/", i + 1)) commitDirs.add(f.path.slice(0, i));  // 上のディレクトリすべて
     });
     updateDiffBtn();
     refreshBadges();
     renderChanges();
-  }).catch(e => { changesEl.innerHTML = '<p class="hint">' + esc(t("error") + e.message) + '</p>'; });
+  }).catch(e => {
+    if (seq !== commitChangesSeq) return;
+    changesEl.innerHTML = '<p class="hint">' + esc(t("error") + e.message) + '</p>';
+  });
 }
 

@@ -13,8 +13,9 @@ content.addEventListener("pointerdown", ev => {  // ログの行からドラッ�
   if (!tr || ev.target.closest("a, input, select, textarea, .copy")) return;
   commitDrag.start(tr, tr.dataset.h, ev);
 });
-// ---- ログの行のキーボード操作 (右ペイン): グラフ画面のログと同じ。↑ / ↓ で選択 (メニューの「対象」) を上下に移し、Enter でそのコミットの表示へ移る (行のクリックと同じ)。Space は特に扱わない ----
+// ---- ログの行のキーボード操作 (右ペイン): ↑ / ↓ で選択し、その時点で表示コミットを切り替える (左ペインのファイル一覧・変更ファイルも合わせる)。Enter で行のクリックと同じ遷移。Space は特に扱わない ----
 // ボタンやリンクにフォーカスがあるときの Enter は、そのボタンなどの操作を優先する (↑ / ↓ だけ、右ペインへフォーカスを移して受ける)
+let logSwitchTimer = null;
 document.addEventListener("keydown", ev => {
   if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
   if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown" && ev.key !== "Enter") return;
@@ -38,8 +39,15 @@ document.addEventListener("keydown", ev => {
   if (idx < 0) idx = ev.key === "ArrowDown" ? -1 : rows.length;  // 未選択のときは、↓ で先頭、↑ で末尾から
   const next = ev.key === "ArrowUp" ? idx - 1 : idx + 1;
   if (next < 0 || next >= rows.length) return;
-  if (window.mbSetTarget) window.mbSetTarget(rows[next].dataset.h);
+  const nh = rows[next].dataset.h;
+  if (window.mbSetTarget) window.mbSetTarget(nh);
   rows[next].scrollIntoView({block: "nearest"});
+  // カーソルで選んだ時点で表示コミットを切り替える (連続キーは最後の行だけ)
+  if (logSwitchTimer) clearTimeout(logSwitchTimer);
+  logSwitchTimer = setTimeout(() => {
+    logSwitchTimer = null;
+    if (typeof switchViewCommit === "function") switchViewCommit(nh, {keepLog: true});
+  }, 80);
 });
 function loadFileDiff(path) {  // 右ペインに、このファイルの差分を差分エディタ (変更前 | 変更後) で出す
   closeEditor();  // 表示のエディタ
