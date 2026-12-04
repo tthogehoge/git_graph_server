@@ -476,7 +476,7 @@ function loadFileBlame(path) {
   setDocumentTitle(t("file_blame_title", {path: path}));
   title.textContent = t("file_blame_title", {path: path});
   content.className = "";
-  content.textContent = t("loading");
+  content.innerHTML = loadingHtml();
   Promise.all([api("/api/blame", {hash: hash, path: path}), refsReady]).then(([r]) => {
     content.innerHTML = '<div class="meta">' + esc(t("n_lines", {n: r.lines.length})) + '</div><div class="blame">' +
       r.lines.map(line => {

@@ -42,7 +42,7 @@ const CHANGE_MARK = {A: "A", C: "A", R: "R", D: "D"};  // それ以外は M
 function renderChanges() {  // コミット (または比較) の変更ファイル一覧
   if (isWip) return;
   sideChangesBtn.textContent = t("side_changes") + (commitChanges ? " (" + commitFiles.length + ")" : "");
-  if (!commitChanges) { changesEl.innerHTML = '<p class="hint">' + esc(t("loading")) + '</p>'; return; }
+  if (!commitChanges) { changesEl.innerHTML = loadingHtml(); return; }
   if (!commitFiles.length) { changesEl.innerHTML = '<p class="hint">' + esc(t("no_changed_files")) + '</p>'; return; }
   changesEl.innerHTML = commitFiles.map(f => {
     const mark = CHANGE_MARK[f.status] || "M", slash = f.path.lastIndexOf("/");

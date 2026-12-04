@@ -44,6 +44,9 @@ function createDiffEditorView(opts) {
       ".de-imgs .de-img-side + .de-img-side { border-left: 1px solid #ddd; }",
       ".de-imgs .de-img-side img { max-width: 100%; height: auto; vertical-align: middle; background: linear-gradient(45deg,#eee 25%,transparent 25%),linear-gradient(-45deg,#eee 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#eee 75%),linear-gradient(-45deg,transparent 75%,#eee 75%); background-size: 16px 16px; background-position: 0 0,0 8px,8px -8px,-8px 0; }",
       ".de-imgs .de-img-missing { color: #888; padding: 24px 8px; }",
+      ".de-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100px; gap: 10px; color: #555; }",
+      ".de-spin { width: 32px; height: 32px; border: 3px solid #ddd; border-top-color: #06c; border-radius: 50%; animation: de-spin 1s linear infinite; }",
+      "@keyframes de-spin { to { transform: rotate(360deg); } }",
 ].join("\n");
     document.head.appendChild(style);
   }
@@ -172,6 +175,7 @@ function createDiffEditorView(opts) {
       editMode = false; editOnChange = null; editOnSave = null;
       clear();
       setNotes([], false);
+      notes.innerHTML = '<div class="de-loading"><div class="de-spin" aria-hidden="true"></div><div>' + text("loading") + "</div></div>";
       lastParams = params instanceof URLSearchParams ? params : new URLSearchParams(params);
       const url = "/api/diff-sources?" + lastParams;
       const fetched = fetch(url).then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }));

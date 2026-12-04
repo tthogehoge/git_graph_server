@@ -159,6 +159,11 @@ function openDir(path) {  // ディレクトリを選ぶ: 開いているファ�
   showFilePane();
   if (currentFile) clearFile();
   const intent = ++viewSeq;  // 続けて別の表示 (ログなど) を頼まれたら、この続きは捨てる
+  setDocumentTitle(path || t("root"));
+  title.innerHTML = typeof pathCrumbHtml === "function" ? pathCrumbHtml(path) : esc(path || t("root"));
+  if (typeof bindPathCrumb === "function") bindPathCrumb(title);
+  content.className = "";
+  content.innerHTML = loadingHtml();
   loadTree(path, true, {navOnly: true}).then(() => { if (intent === viewSeq) showDir(); });  // 右ペインに開くだけ。左のツリーは動かさない
 }
 
@@ -502,6 +507,9 @@ function loadFile(path, push) {
   updateUploadBtn();
   updateDiffBtn();
   fileData = null;
+  content.className = "";
+  content.innerHTML = loadingHtml();
+  title.textContent = path;
   return api("/api/file", {hash: hash, path: path}).then(r => {
     if (path !== currentFile) return;
     fileData = r;

@@ -65,11 +65,13 @@ function loadFileDiff(path) {  // 右ペインに、このファイルの差分�
   const params = diffParams(path) || (isWip ? null : {hash: hash, path: path});
   if (!params) { content.className = "hint"; content.textContent = t("no_diff"); return; }
   content.className = "";
-  content.textContent = "";
+  content.innerHTML = loadingHtml();
   const box = document.createElement("div");
   content.appendChild(box);
   diffView = createDiffEditorView({box: box, text: t, phrases: editorPhrases, loadScript: loadEditorScript, vim: {get: () => vimOn, set: setVimPref}});
-  diffView.load(params);
+  // エディタ側の読み込み表示に任せる (box が中身を描く)。外側のぐるぐるは load 開始で消す
+  const spin = content.querySelector(".loading");
+  Promise.resolve(diffView.load(params)).finally(() => { if (spin && spin.parentNode) spin.remove(); });
 }
 function loadFileLog(path) {
   closeEditor();  // 表示のエディタ
@@ -110,7 +112,7 @@ function showLogList(path, alive, search) {  // 右ペインに git log を出�
   search = CommitLog.normSearch(search);
   logCtx = {path: path, alive: alive};
   content.className = "";
-  content.innerHTML = '<div class="log-head"><span class="meta" id="logCount">' + esc(t("loading")) + '</span>' +
+  content.innerHTML = '<div class="log-head"><span class="meta" id="logCount">' + loadingInlineHtml() + '</span>' +
     '<button class="sbtn iconbtn log-search-btn' + (search ? " on" : "") + '" title="' + esc(t("search_open")) + '">🔍</button></div>' +
     CommitLog.searchHtml(search) + CommitLog.tableHtml("") + '<div id="logSentinel" class="hint"></div>';
   document.getElementById("main").scrollTop = 0;
@@ -243,7 +245,7 @@ reloadBtn.onclick = () => {
 updateDiffBtn();  // 差分アイコンは、ファイルを開く前から押せる
 sideTabs.hidden = !hash;
 sideChangesBtn.textContent = t("side_changes");
-if (hash) changesEl.innerHTML = '<p class="hint">' + esc(t("loading")) + '</p>';
+if (hash) changesEl.innerHTML = loadingHtml();
 if (hash) applySideMode();
 if (!hash) showError(new Error(t("commit_required"))); else {
   loadCommitChanges();
@@ -282,7 +284,7 @@ function showOtherList(kind, titleKey, helpKey, apiPath, params, opts) {
   setDocumentTitle(t(titleKey));
   content.className = "";
   const top = helpKey ? '<div class="meta">' + esc(t(helpKey)) + "</div>" : "";
-  content.innerHTML = top + '<div class="log-head"><span class="meta" id="logCount">' + esc(t("loading")) + '</span></div>' +
+  content.innerHTML = top + '<div class="log-head"><span class="meta" id="logCount">' + loadingInlineHtml() + '</span></div>' +
     CommitLog.tableHtml("") + '<div id="logSentinel" class="hint"></div>';
   document.getElementById("main").scrollTop = 0;
   const rows = content.querySelector("table.log tbody"), count = content.querySelector("#logCount"), sentinel = content.querySelector("#logSentinel");
@@ -329,7 +331,7 @@ window.showOtherReflog = function (branch) {
   content.innerHTML = '<div class="meta"><label>' + esc(t("target_label") || "Target") +
     ': <select class="reflog-ref" id="filesReflogRef"><option value="">HEAD</option></select></label></div>' +
     '<div class="meta">' + esc(t("reflog_help")) + '</div>' +
-    '<div class="log-head"><span class="meta" id="logCount">' + esc(t("loading")) + '</span></div>' +
+    '<div class="log-head"><span class="meta" id="logCount">' + loadingInlineHtml() + '</span></div>' +
     CommitLog.tableHtml("") + '<div id="logSentinel" class="hint"></div>';
   document.getElementById("main").scrollTop = 0;
   // ブランチ候補を埋める
@@ -399,7 +401,7 @@ window.showOtherOpHistory = function () {
   title.textContent = t("op_history_title");
   setDocumentTitle(t("op_history_title"));
   content.className = "";
-  content.innerHTML = '<div class="meta">' + esc(t("op_history_help")) + '</div><div class="hint">' + esc(t("loading")) + "</div>";
+  content.innerHTML = '<div class="meta">' + esc(t("op_history_help")) + '</div>' + loadingHtml();
   document.getElementById("main").scrollTop = 0;
   api("/api/undo-history", {}).then(h => {
     if (otherListSeq !== seq) return;
@@ -445,7 +447,7 @@ window.showOtherSubmoduleList = function () {
   content.className = "";
   content.innerHTML = '<div class="meta">' + esc(t("submodule_list_help")) + "</div>" +
     OtherLists.submoduleBarHtml({writable: writable, t: t, esc: esc}) +
-    '<div class="log-head"><span class="meta" id="logCount">' + esc(t("loading")) + "</span></div>" +
+    '<div class="log-head"><span class="meta" id="logCount">' + loadingInlineHtml() + "</span></div>" +
     '<table class="log"><tbody id="smRows"></tbody></table>';
   document.getElementById("main").scrollTop = 0;
   OtherLists.bindAddPathHint(content);
