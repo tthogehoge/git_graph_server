@@ -523,12 +523,12 @@ content.addEventListener("click", ev => {
   if (dirRow && !currentFile) {
     // ディレクトリの一覧: Ctrl / Shift は multi 選択、通常クリックは開く
     const path = dirRow.dataset.path, type = dirRow.dataset.type;
-    if (moveEnabled() && (ev.ctrlKey || ev.metaKey) && typeof ctrlToggleMulti === "function") {
+    if (selMultiEnabled() && (ev.ctrlKey || ev.metaKey) && typeof ctrlToggleMulti === "function") {
       ev.preventDefault();
       ctrlToggleMulti(path, dirRow);
       return;
     }
-    if (moveEnabled() && ev.shiftKey && typeof shiftSelectMulti === "function") {
+    if (selMultiEnabled() && ev.shiftKey && typeof shiftSelectMulti === "function") {
       const rows = [...content.querySelectorAll("tr.dir-log-row")];
       if (shiftSelectMulti(dirRow, rows)) {
         ev.preventDefault();

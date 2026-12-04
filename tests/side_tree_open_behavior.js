@@ -51,8 +51,21 @@ async function open(url) {
   check(p.g("current") === "" && p.rows().indexOf("a*") >= 0, "展開しても、右ペインは動かない");
   check(![...p.w.document.querySelectorAll("#list .entry")].some(e => e.getAttribute("draggable")), "コミット表示の行は、ドラッグできない");
   check(p.w.document.querySelectorAll("#list input.ck").length === 0 && !p.w.document.getElementById("selBar") && !p.w.document.getElementById("selCommitBtn"), "チェックと左ペインのコミットボタンは出ない");
-  p.w.document.querySelector('#list .entry[data-path="a"]').dispatchEvent(new p.w.MouseEvent("click", {bubbles: true, ctrlKey: true}));
-  check(p.w.document.querySelectorAll("#list .entry.multi").length === 0, "コミット表示では、Ctrl + クリックで選択しない");
+  // コミット表示でも、Ctrl + クリックで 2 ファイルを選んで、右クリックメニューの「差分」で並べて比較できる
+  p.row("top.txt").click();  // 1 つ目は普通に選ぶ (右ペインに開く)
+  p.w.document.querySelector('#list .entry[data-path="other.txt"]').dispatchEvent(new p.w.MouseEvent("click", {bubbles: true, ctrlKey: true}));
+  const multi = [...p.w.eval("sideMulti")];
+  check(multi.length === 2 && multi.includes("top.txt") && multi.includes("other.txt"), "コミット表示でも、Ctrl + クリックで 2 ファイルを選べる: " + multi.join());
+  p.w.document.querySelector('#list .entry[data-path="top.txt"]').dispatchEvent(new p.w.MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 20, clientY: 20}));
+  await p.until(() => !p.w.document.getElementById("fileTreeMenu").hidden, "右クリックメニュー");
+  check(!p.w.document.getElementById("ftmDiff").disabled, "2 ファイル選択では「差分」が押せる");
+  p.w.document.getElementById("ftmDiff").click();
+  await p.until(() => {
+    const l = p.w.document.querySelector("#content .de-labels");
+    return l && !l.hidden && l.textContent.includes("top.txt") && l.textContent.includes("other.txt");
+  }, "2 ファイル差分が並んで出る");
+  const q2 = new p.w.URLSearchParams(p.w.location.search);
+  check(p.g("currentView") === "diff" && q2.get("path2") === "top.txt" && q2.get("file") === "other.txt", "2 ファイル差分を URL に残す (戻るで戻れる)");
 
   // 2. URL で、入れ子のフォルダの中のファイルを直接開く: その所まで展開し、そのファイルの行を選ぶ
   p = await open("/files?hash=WIP&path=a%2Fsub&file=a%2Fsub%2Fy.txt");

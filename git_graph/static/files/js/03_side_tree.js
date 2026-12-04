@@ -9,6 +9,7 @@ let sideSeq = 0;                 // 全体の読み直しの、古い応答を�
 const SIDE_INDENT = 14, SIDE_PAD = 6;
 
 function moveEnabled() { return isWip && CAN_EDIT; }  // 作業ツリーを編集できるときだけ、移せる
+function selMultiEnabled() { return !!hash; }  // multi 選択 (2 ファイル差分の比較など) は、WIP / コミット表示どちらでも使える。移動 (ドラッグ) だけ moveEnabled()
 function sideRow(path) { return [...list.querySelectorAll(".entry")].find(e => e.dataset.path === path) || null; }
 function sideAncestors(dir) {  // "a/b" → ["a", "a/b"] (ルートは含めない)
   const parts = dir ? dir.split("/") : [];
@@ -141,7 +142,7 @@ function toggleSideDir(path) {  // フォルダの展開 / 折りたたみ。右
 
 /** Ctrl / ⌘ + クリック: path を multi に加える / 外す。row は見た目の .selected 用 */
 function ctrlToggleMulti(path, row) {
-  if (!moveEnabled() || path === undefined || path === null || path === "") return;
+  if (!selMultiEnabled() || path === undefined || path === null || path === "") return;
   const prevPath = (selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root"))
     ? selectedEntry.dataset.path : null;
   if (!sideMulti.size) {
@@ -169,7 +170,7 @@ function ctrlToggleMulti(path, row) {
 
 /** Shift + クリック: anchor から row までの範囲を multi に。rows は表示順の行配列。成功したら true */
 function shiftSelectMulti(row, rows) {
-  if (!moveEnabled() || !row || !rows || !rows.length) return false;
+  if (!selMultiEnabled() || !row || !rows || !rows.length) return false;
   let anchor = selectedEntry;
   if (!anchor || !anchor.isConnected) return false;
   let a = rows.indexOf(anchor);
@@ -197,11 +198,11 @@ list.addEventListener("click", ev => {
     return;
   }
   const isRoot = row.classList.contains("root");
-  if (!isRoot && moveEnabled() && (ev.ctrlKey || ev.metaKey)) {
+  if (!isRoot && selMultiEnabled() && (ev.ctrlKey || ev.metaKey)) {
     ctrlToggleMulti(path, row);
     return;
   }
-  if (!isRoot && moveEnabled() && ev.shiftKey) {
+  if (!isRoot && selMultiEnabled() && ev.shiftKey) {
     const rows = [...list.querySelectorAll(".entry:not(.root)")];
     if (shiftSelectMulti(row, rows)) return;
   }
