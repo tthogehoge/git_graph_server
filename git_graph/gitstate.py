@@ -63,6 +63,31 @@ def is_operation_in_progress():
             or is_cherry_picking() or is_reverting())
 
 
+def prepared_commit_message():
+    """マージ / cherry-pick / revert / リベース中に git が用意したコミットメッセージ。
+    MERGE_MSG や rebase-merge/message を読む。# で始まる行 (Conflicts 一覧など) は除く。"""
+    candidates = (
+        git_path("MERGE_MSG"),
+        git_path("rebase-merge", "message"),
+        git_path("rebase-apply", "message"),
+    )
+    for path in candidates:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        lines = [ln for ln in text.splitlines() if not ln.startswith("#")]
+        while lines and not lines[-1].strip():
+            lines.pop()
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        msg = "\n".join(lines).strip()
+        if msg:
+            return msg
+    return ""
+
+
 def read_ref(ref):
     """refs/... を解決して object id を返す。無ければ ""。git プロセスは使わない。"""
     # loose ref (シンボリック ref は再帰)
@@ -460,6 +485,7 @@ __all__ = [
     "commit_refs",
     "head_state",
     "parse_name_status",
+    "prepared_commit_message",
     "branch_config",
     "commit_info",
     "has_head",

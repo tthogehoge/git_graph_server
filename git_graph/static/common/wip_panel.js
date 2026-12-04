@@ -319,6 +319,11 @@ const WipPanel = (function () {
       return host.get("/api/status", amendOn ? {amend: 1} : {}).then(s => {
         lastStatus = JSON.stringify(s);
         merging = !!(s.merging || s.applying || s.cherry_picking || s.reverting); rebasing = !!s.rebasing; headMsg = s.head_message || "";
+        // 競合中などでコミットメッセージが空のときは、git が用意した元のメッセージ (MERGE_MSG 等) を入れる
+        const prepared = (s.prepared_message || "").trim();
+        if (prepared && !msg.trim() && (s.merging || s.cherry_picking || s.reverting || s.rebasing || s.applying)) {
+          msg = prepared;
+        }
         if (!started) {  // 最初の描画のとき、別の画面で決めた amend の状態を引き継ぐ (差分ページは URL で決まる)
           started = true;
           const wanted = loadAmend();

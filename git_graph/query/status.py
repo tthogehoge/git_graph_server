@@ -5,7 +5,7 @@ from .. import app_state as state
 from ..gitrun import git, git_bytes
 from ..gitstate import (
     amend_base, amend_head_changes, commit_info, diff_name_numstat, is_applying, is_cherry_picking,
-    is_merging, is_rebasing, is_reverting, parse_numstat, read_head, status_lists,
+    is_merging, is_rebasing, is_reverting, parse_numstat, prepared_commit_message, read_head, status_lists,
     stash_conflict_state,
 )
 from ..i18n import tr, UserError
@@ -70,6 +70,9 @@ def status(amend=False):
     s["cherry_picking"] = is_cherry_picking()
     s["reverting"] = is_reverting()
     s["stash_conflict"] = stash_conflict_state() is not None  # stash の apply / pop が競合したまま (中断できる)
+    # マージ / cherry-pick / リベース中は、元のコミットメッセージをフォームの初期値に使う
+    if s["merging"] or s["cherry_picking"] or s["reverting"] or s["rebasing"] or s["applying"]:
+        s["prepared_message"] = prepared_commit_message()
     if s["head"]:
         from .. import libgit
         if libgit.available():
