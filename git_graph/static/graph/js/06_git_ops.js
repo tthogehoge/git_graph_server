@@ -333,7 +333,8 @@ async function doRebaseI() {  // 対話的リベース (git rebase -i 相当)
     const opt = (v, label) => '<option value="' + v + '">' + label + "</option>";
     const rows = info.commits.map(c => {
       msgs[c.hash] = c.message;
-      return '<div class="ri-row pick" data-h="' + c.hash + '"><div class="ri-main">' +
+      return '<div class="ri-row pick" draggable="true" data-h="' + c.hash + '"><div class="ri-main">' +
+        '<span class="ri-handle" title="' + esc(t("ri_drag")) + '" aria-hidden="true">☰</span>' +
         '<select name="act_' + c.hash + '">' + opt("pick", "pick") + opt("reword", "reword") + opt("edit", "edit") + opt("squash", "squash") +
         opt("fixup", "fixup") + opt("drop", "drop") + "</select>" +
         "<code>" + esc(c.short) + '</code><span class="ri-subj" title="' + esc(c.subject) + '">' + esc(c.subject) + "</span>" +
@@ -355,7 +356,7 @@ async function doRebaseI() {  // 対話的リベース (git rebase -i 相当)
       return null;
     };
     const p = openActionDialog(t("interactive_rebase"), fields, t("run_rebase"), {wide: true, validate: validate});
-    fieldsEl.onclick = ev => {  // 並べ替え
+    fieldsEl.onclick = ev => {  // ▲▼ で並べ替え
       const b = ev.target.closest("[data-ri]");
       if (!b) return;
       const row = b.closest(".ri-row");
@@ -366,14 +367,67 @@ async function doRebaseI() {  // 対話的リベース (git rebase -i 相当)
       const sel = ev.target.closest("select");
       if (!sel) return;
       const row = sel.closest(".ri-row");
-      row.className = "ri-row " + sel.value;
+      // ドラッグ中クラスなどを落とさないよう、操作種別のクラスだけ付け替える
+      row.classList.remove("pick", "reword", "edit", "squash", "fixup", "drop");
+      row.classList.add(sel.value);
       row.querySelector("textarea").hidden = sel.value !== "reword";
+    };
+    // ドラッグ&ドロップで並べ替え (select / textarea / ボタンの上では始めない)
+    let dragRow = null;
+    const clearDragOver = () => fieldsEl.querySelectorAll(".ri-drag-over").forEach(r => {
+      r.classList.remove("ri-drag-over", "ri-drag-before", "ri-drag-after");
+    });
+    fieldsEl.ondragstart = ev => {
+      const row = ev.target.closest(".ri-row");
+      if (!row || ev.target.closest("select, textarea, button, input, a")) {
+        ev.preventDefault();
+        return;
+      }
+      dragRow = row;
+      row.classList.add("ri-dragging");
+      try {
+        ev.dataTransfer.setData("text/plain", row.dataset.h || "");
+        ev.dataTransfer.effectAllowed = "move";
+      } catch (e) { /* Edge など */ }
+    };
+    fieldsEl.ondragend = () => {
+      if (dragRow) dragRow.classList.remove("ri-dragging");
+      clearDragOver();
+      dragRow = null;
+    };
+    fieldsEl.ondragover = ev => {
+      if (!dragRow) return;
+      const row = ev.target.closest(".ri-row");
+      if (!row || row === dragRow) return;
+      ev.preventDefault();
+      try { ev.dataTransfer.dropEffect = "move"; } catch (e) {}
+      const rect = row.getBoundingClientRect();
+      const before = ev.clientY < rect.top + rect.height / 2;
+      clearDragOver();
+      row.classList.add("ri-drag-over", before ? "ri-drag-before" : "ri-drag-after");
+    };
+    fieldsEl.ondrop = ev => {
+      if (!dragRow) return;
+      const row = ev.target.closest(".ri-row");
+      if (!row || row === dragRow) return;
+      ev.preventDefault();
+      const rect = row.getBoundingClientRect();
+      const before = ev.clientY < rect.top + rect.height / 2;
+      const list = row.parentNode;
+      if (before) list.insertBefore(dragRow, row);
+      else list.insertBefore(dragRow, row.nextElementSibling);
+      clearDragOver();
     };
     const values = await p;
     fieldsEl.onclick = null; fieldsEl.onchange = null;
+    fieldsEl.ondragstart = null; fieldsEl.ondragend = null;
+    fieldsEl.ondragover = null; fieldsEl.ondrop = null;
     if (!values) return;
-    const todo = Object.keys(values).filter(k => k.startsWith("act_"))
-      .map(k => ({hash: k.slice(4), action: values[k], message: values["msg_" + k.slice(4)] || ""}));
+    // 並べ替えた DOM の順で todo を作る (FormData のキー順に頼らない)
+    const todo = [...fieldsEl.querySelectorAll(".ri-row")].map(row => {
+      const hash = row.dataset.h;
+      return {hash: hash, action: values["act_" + hash], message: values["msg_" + hash] || ""};
+    });
     const n = a => todo.filter(t => t.action === a).length;
     const note = [n("reword") && t("ri_part_reword", {n: n("reword")}), n("edit") && t("ri_part_edit", {n: n("edit")}), n("squash") && t("ri_part_squash", {n: n("squash")}),
                   n("fixup") && t("ri_part_fixup", {n: n("fixup")}), n("drop") && t("ri_part_drop", {n: n("drop")})].filter(Boolean).join(" / ");

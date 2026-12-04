@@ -324,6 +324,7 @@
   "confirm_reset_hard": "Reset HEAD to commit {hash} (hard).\nChanges in the index and the working tree are discarded as well. Continue?",
   "reset_error": "Could not reset: {error}",
   "ri_up": "Move up (applied earlier)",
+  "ri_drag": "Drag to reorder",
   "ri_down": "Move down (applied later)",
   "ri_note": "Rebase branch <b>{branch}</b> onto <code>{hash}</code>. Commits are applied from top to bottom (the top is the oldest commit).<br>edit stops right after applying that commit: fix the files, amend (or make a new commit) in WIP, then Continue. squash / fixup fold a commit into the previous one. Choose reword to edit the message (if commits are folded into a reworded commit, the message written here is used).",
   "ri_first_squash": "The first commit cannot be squash / fixup (there must be a commit to fold into)",

@@ -43,7 +43,11 @@ html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; font-s
   .action-dialog.wide { width: min(760px, calc(100vw - 48px)); }
   .ri-note { color: #555; margin-bottom: 4px; }
   .ri-list { display: flex; flex-direction: column; gap: 4px; }
-  .ri-row { border: 1px solid #ddd; border-radius: 4px; padding: 4px 6px; background: #fff; }
+  .ri-row { border: 1px solid #ddd; border-radius: 4px; padding: 4px 6px; background: #fff; cursor: grab; }
+  .ri-row.ri-dragging { opacity: .45; cursor: grabbing; }
+  .ri-row.ri-drag-before { box-shadow: inset 0 2px 0 #06c; }
+  .ri-row.ri-drag-after { box-shadow: inset 0 -2px 0 #06c; }
+  .ri-handle { flex: none; color: #999; cursor: grab; padding: 0 2px; user-select: none; }
   .ri-main { display: flex; align-items: center; gap: 6px; }
   .ri-main select { flex: none; width: 90px; padding: 2px; }
   .ri-main code { flex: none; color: #555; }
