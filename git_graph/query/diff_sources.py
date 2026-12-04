@@ -76,13 +76,26 @@ def _need_worktree(compare=False):
 
 
 
-def _resolve_sides(path, old="", hash_="", from_hash="", to_hash="", wip="", between=False):
+def _resolve_sides(path, old="", hash_="", from_hash="", to_hash="", wip="", between=False, path2=""):
     """diff_sources と同じ規則で、変更前 / 変更後の (kind, ref, raw, path_for_mime) を返す。"""
     path = validate_file_path(path, allow_empty=False)
     old_path = validate_file_path(old) if old else path
+    path2 = validate_file_path(path2) if path2 else ""
 
     def short(h):
         return h[:7]
+
+    # 同じリビジョン上の 2 ファイルを並べて比べる (左 path / 右 path2)。ref にパスを入れて見出しにする
+    if path2:
+        if wip or hash_ == "WIP" or (not hash_ and not between and not from_hash and not to_hash):
+            _need_worktree()
+            before = ("a", path, _worktree(path), path)
+            after = ("b", path2, _worktree(path2), path2)
+        else:
+            commit = _hash(hash_ or to_hash or from_hash)
+            before = ("a", path, _blob(f"{commit}:{path}"), path)
+            after = ("b", path2, _blob(f"{commit}:{path2}"), path2)
+        return path2, path, before, after
 
     if wip == "compare":
         base = _hash(from_hash)
@@ -124,10 +137,10 @@ def _resolve_sides(path, old="", hash_="", from_hash="", to_hash="", wip="", bet
     return path, old_path, before, after
 
 
-def side_bytes(path, old="", hash_="", from_hash="", to_hash="", wip="", between=False, side="new"):
+def side_bytes(path, old="", hash_="", from_hash="", to_hash="", wip="", between=False, side="new", path2=""):
     """画像プレビュー用に、差分の片側の (ファイル名, バイト列, path) を返す。無い側は (name, b"", path)。"""
     path, old_path, before, after = _resolve_sides(
-        path, old=old, hash_=hash_, from_hash=from_hash, to_hash=to_hash, wip=wip, between=between)
+        path, old=old, hash_=hash_, from_hash=from_hash, to_hash=to_hash, wip=wip, between=between, path2=path2)
     kind, ref, raw, p = after if side == "new" else before
     if kind == "worktree" and raw is not None:
         raw = _worktree(p, full=True)
@@ -135,14 +148,14 @@ def side_bytes(path, old="", hash_="", from_hash="", to_hash="", wip="", between
     return name, (raw if raw is not None else b""), p
 
 
-def diff_sources(path, old="", hash_="", from_hash="", to_hash="", wip="", between=False):
+def diff_sources(path, old="", hash_="", from_hash="", to_hash="", wip="", between=False, path2=""):
     """path の差分の変更前 (old) と変更後 (new)。引数は query.history.diff と同じ (old は変更前のパス = リネーム前の名前)。
     between=True なら、from_hash / to_hash のコミット間 (どちらかが空でもよい)。
     それぞれ {kind, ref, exists, content, encoding, binary, truncated, eol}。
     kind: parent / commit / a / b / head / index / worktree / amend_base。ref はその側のコミット (短縮ハッシュ)。
     画像のときは image / mime も付く。"""
     path, old_path, before_t, after_t = _resolve_sides(
-        path, old=old, hash_=hash_, from_hash=from_hash, to_hash=to_hash, wip=wip, between=between)
+        path, old=old, hash_=hash_, from_hash=from_hash, to_hash=to_hash, wip=wip, between=between, path2=path2)
     before = _side(*before_t)
     after = _side(*after_t)
     return {"path": path, "old_path": old_path, "old": before, "new": after}

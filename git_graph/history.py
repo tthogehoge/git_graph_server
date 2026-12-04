@@ -170,6 +170,7 @@ def api_diff_sources(q):
         to_hash=q.get("to", [""])[0],
         wip=q.get("wip", [""])[0],
         between="from" in q or "to" in q,  # wip の指定があるときは、diff_sources が先に wip を見る
+        path2=q.get("path2", [""])[0],
     )
     for side in (r["old"], r["new"]):
         side["label"] = _side_label(side)

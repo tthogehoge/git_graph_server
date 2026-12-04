@@ -341,6 +341,7 @@ class Handler(BaseHTTPRequestHandler):
                         wip=q.get("wip", [""])[0],
                         between="from" in q or "to" in q,
                         side=q.get("side", ["new"])[0],
+                        path2=q.get("path2", [""])[0],
                     )
                     self._send_raw(name, data, path=path)
                 else:

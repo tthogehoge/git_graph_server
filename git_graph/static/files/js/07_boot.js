@@ -49,6 +49,61 @@ document.addEventListener("keydown", ev => {
     if (typeof switchViewCommit === "function") switchViewCommit(nh, {keepLog: true});
   }, 80);
 });
+function openTwoFileDiff(pathA, pathB, opts) {
+  // 同じコミット (または WIP) 上の 2 ファイルを差分エディタで並べて表示する
+  // opts.push: URL を履歴に積む (右クリックから開いたとき)。restore では false
+  if (!leaveEdit()) return;
+  closeEditor();
+  showFilePane();
+  currentFile = pathB;  // 後側を「開いているファイル」扱い (URL 用)
+  currentView = "diff";
+  dirLogOn = commitLogOn = false;
+  dirActions.hidden = true;
+  fileActions.hidden = false;
+  fileDiffBtn.hidden = true;
+  fileContentBtn.hidden = false;
+  fileEditBtn.hidden = true;
+  fileExtEditBtn.hidden = true;
+  fileLogBtn.hidden = true;
+  fileCommitLogBtn.hidden = true;
+  fileBlameBtn.hidden = true;
+  fileGraphLogBtn.hidden = true;
+  fileDownloadBtn.hidden = true;
+  fileCopyBtn.disabled = true;
+  if (fileDeleteBtn) fileDeleteBtn.disabled = true;
+  if (fileMoveBtn) fileMoveBtn.disabled = true;
+  if (typeof updateUploadBtn === "function") updateUploadBtn();
+  const label = pathA + " → " + pathB;
+  setDocumentTitle(t("file_diff_title", {path: label}));
+  title.textContent = t("file_diff_title", {path: label});
+  const params = isWip
+    ? {path: pathA, path2: pathB, wip: "unstaged"}  // path2 指定時は両側とも作業ツリー
+    : {path: pathA, path2: pathB, hash: hash};
+  const p = new URLSearchParams(location.search);
+  p.set("hash", hash);
+  p.set("file", pathB);
+  p.set("view", "diff");
+  p.set("path2", pathA);  // 左=path2, 右=file として復元
+  p.delete("dfrom"); p.delete("dto"); p.delete("dwip"); p.delete("dold");
+  const st = {path: current, file: pathB, view: "diff", path2: pathA};
+  const url = "?" + p.toString();
+  if (opts && opts.push) history.pushState(st, "", url);
+  else history.replaceState(st, "", url);
+  content.className = "";
+  if (typeof loadingHtml === "function") content.innerHTML = loadingHtml();
+  else content.textContent = t("loading");
+  const box = document.createElement("div");
+  content.appendChild(box);
+  if (typeof createDiffEditorView !== "function") {
+    content.className = "hint";
+    content.textContent = t("error") + "diff editor";
+    return;
+  }
+  diffView = createDiffEditorView({box: box, text: t, phrases: editorPhrases, loadScript: loadEditorScript, vim: {get: () => vimOn, set: setVimPref}});
+  const spin = content.querySelector(".loading");
+  Promise.resolve(diffView.load(params)).finally(() => { if (spin && spin.parentNode) spin.remove(); });
+}
+
 function loadFileDiff(path) {  // 右ペインに、このファイルの差分を差分エディタ (変更前 | 変更後) で出す
   closeEditor();  // 表示のエディタ
   fileDiffBtn.hidden = true;  // 差分表示中は内容ボタンだけ (差分ボタンは出さない)
@@ -196,6 +251,12 @@ function restoreFromUrl(first) {  // URL の path / file / view の状態を画�
       return;
     }
     const from = p.get("dfrom"), to = p.get("dto"), dwip = p.get("dwip");
+    const path2 = p.get("path2") || "";
+    // path2 あり: 2 ファイル比較 (左 path2 / 右 file)
+    if (view === "diff" && path2) {
+      openTwoFileDiff(path2, file, {push: false});
+      return;
+    }
     diffSel = view === "diff" && from && to
       ? {path: file, from: from, to: to, wip: to === "WIP" ? "compare" : "", old: p.get("dold") || ""}
       : view === "diff" && (dwip || p.get("dold"))

@@ -13,6 +13,29 @@ function selectedActionPaths() {
   return [...paths].filter(p => p !== "").sort();
 }
 
+/** 差分に使える 2 ファイルのパス (選択順)。ディレクトリや 2 件以外は null */
+function selectedDiffPaths() {
+  const ordered = [];
+  const seen = new Set();
+  sideMulti.forEach(p => {
+    if (p && !seen.has(p)) { seen.add(p); ordered.push(p); }
+  });
+  if (ordered.length !== 2 && selectedEntry && selectedEntry.isConnected && !selectedEntry.classList.contains("root")) {
+    const p = selectedEntry.dataset.path;
+    if (p && !seen.has(p)) { seen.add(p); ordered.push(p); }
+  }
+  if (ordered.length !== 2) return null;
+  for (const path of ordered) {
+    const e = entryInfo[path];
+    const row = (typeof sideRow === "function" && sideRow(path))
+      || content.querySelector('tr.dir-log-row[data-path="' + CSS.escape(path) + '"]')
+      || list.querySelector('.entry[data-path="' + CSS.escape(path) + '"]');
+    const type = (e && e.type) || (row && row.dataset.type) || "";
+    if (type === "tree" || type === "commit") return null;
+  }
+  return ordered;
+}
+
 function stagePlan() {
   // 選んだパスについて: 未ステージ / 未追跡 → git add、ステージ済み → git reset (unstage)
   const paths = selectedActionPaths();
@@ -71,6 +94,7 @@ function updateFileTreeMenu() {
   const ftmNewFile = document.getElementById("ftmNewFile");
   const ftmNewDir = document.getElementById("ftmNewDir");
   const ftmLog = document.getElementById("ftmLog");
+  const ftmDiff = document.getElementById("ftmDiff");
   if (ftmAdd) ftmAdd.disabled = !(canEdit && plan.stage_paths.length);
   if (ftmReset) ftmReset.disabled = !(canEdit && plan.unstage_paths.length);
   if (ftmCheckout) ftmCheckout.disabled = !(canEdit && discardablePaths().length);
@@ -82,6 +106,7 @@ function updateFileTreeMenu() {
   // ログは単一パス、またはルート選択時 (リポジトリ全体)
   const onRoot = !!(selectedEntry && selectedEntry.isConnected && selectedEntry.classList.contains("root"));
   if (ftmLog) ftmLog.disabled = paths.length !== 1 && !onRoot;
+  if (ftmDiff) ftmDiff.disabled = !selectedDiffPaths();
 }
 
 function isUntrackedEntry(p) {  // 未追跡のファイル / 中がすべて未追跡のディレクトリ (git rm できない)
@@ -397,11 +422,19 @@ function contextCreateFile() {
   }
 }
 
+function doSelDiff() {
+  const pair = selectedDiffPaths();
+  if (!pair) return;
+  const [a, b] = pair;
+  closeFileTreeMenu();
+  if (typeof openTwoFileDiff === "function") openTwoFileDiff(a, b, {push: true});
+}
 (function bindFileTreeMenu() {
   const tips = {
     ftmAdd: "tip_git_add", ftmReset: "tip_git_reset", ftmCheckout: "tip_git_checkout_files",
     ftmDelete: "tip_files_delete", ftmMove: "tip_sel_move",
-    ftmNewFile: "tip_create_file", ftmNewDir: "tip_create_dir", ftmLog: "log"
+    ftmNewFile: "tip_create_file", ftmNewDir: "tip_create_dir", ftmLog: "log",
+    ftmDiff: "tip_files_diff"
   };
   Object.keys(tips).forEach(id => {
     const el = document.getElementById(id);
@@ -419,4 +452,5 @@ function contextCreateFile() {
   on("ftmNewFile", contextCreateFile);
   on("ftmNewDir", contextCreateDir);
   on("ftmLog", doSelLog);
+  on("ftmDiff", doSelDiff);
 })();
