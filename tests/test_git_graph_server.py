@@ -1442,7 +1442,7 @@ class GitWriteApiIntegrationTests(unittest.TestCase):
     def test_files_page_has_a_context_menu_for_file_operations_instead_of_stage_checkboxes(self):
         page = viewer.render_files_page()
 
-        for element in ('id="selBar"', 'id="selCommitBtn"', 'id="fileTreeMenu"', 'id="ftmAdd"', 'id="ftmReset"', 'id="ftmCheckout"', 'id="ftmDelete"',
+        for element in ('id="fileTreeMenu"', 'id="ftmAdd"', 'id="ftmReset"', 'id="ftmCheckout"', 'id="ftmDelete"',
                         'id="ftmMove"', 'id="ftmNewFile"', 'id="ftmNewDir"', 'id="ftmLog"'):
             self.assertIn(element, page)
         order = [page.index(f'id="{name}"') for name in ("ftmAdd", "ftmReset", "ftmCheckout", "ftmDelete")]

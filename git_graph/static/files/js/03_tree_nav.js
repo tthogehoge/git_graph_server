@@ -257,8 +257,7 @@ function loadTree(path, push, opts) {  // 右ペインのディレクトリ (cur
     let wipLoad = Promise.resolve();
     if (isWip) {
       wipHead = r.head || null;
-      selBar.hidden = !wipSelectionEnabled();
-      if (!(opts && opts.skipWipChanges)) wipLoad = loadWipChanges();
+            if (!(opts && opts.skipWipChanges)) wipLoad = loadWipChanges();
     }
     if (currentCommitMeta) {
       renderCommitHeader(currentCommitMeta);

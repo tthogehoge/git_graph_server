@@ -309,7 +309,6 @@ class DiffEditorPageTests(unittest.TestCase):
         self.assertIn("showFilePane();\n    return Promise.resolve();", files_html)
         self.assertIn('row.querySelector("a[href^=\'/files?\']")', files_html)
         self.assertNotIn("wipHeadFiles[+row.dataset.k]", files_html)
-        self.assertIn("selBar.hidden = !wipSelectionEnabled();", files_html)
         self.assertNotIn("const check = f =>", files_html)  # 左ペインの変更ファイルの一覧に、ステージのチェックボックスは無い (状態はアイコンで見て、操作は右クリックメニュー)
         self.assertNotIn('class="ck"', files_html)  # 左のツリーにも無い (右ペインのコミット用のパネル wip_panel.js のチェックは、コミットするファイルの選択で、別)
         self.assertNotIn("changeall", files_html)

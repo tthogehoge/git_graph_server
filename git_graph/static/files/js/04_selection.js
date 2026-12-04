@@ -1,7 +1,6 @@
 /* ---- files/04_selection.js ---- */
 // ---- 左ペインの multi 選択 (Ctrl / Shift + クリック) に対するステージ / rm / 移動 / コミット ----
 // ステージ用チェックボックスは廃止。ステージ状態はバッジで分かる。選択はこの multi に統一する。
-selBar.hidden = !wipSelectionEnabled();
 function setSelMsg(text, ok) { setStatus(text || "", ok === false ? "error" : (ok === true ? "success" : "info"), ok === false); }
 
 /** 操作対象のパス。sideMulti があればそれ、無ければキーボードで選んでいる行 (ルート以外) */
@@ -41,8 +40,6 @@ function checkedStagePaths() {
 }
 
 function updateSelBar() {
-  const canEdit = !!wipSelectionEnabled();
-  if (selCommitBtn) selCommitBtn.disabled = !canEdit;
   updateFileTreeMenu();
 }
 
@@ -87,23 +84,6 @@ function updateFileTreeMenu() {
   if (ftmLog) ftmLog.disabled = paths.length !== 1 && !onRoot;
 }
 
-function wipPanelChecks() {
-  // 選んだパスをコミット画面のチェックとして渡す (選んだ staged/unstaged/untracked をオン)
-  const out = {};
-  const paths = new Set(selectedActionPaths());
-  wipStatusFiles.forEach(f => {
-    if (f.wip === "conflict") return;
-    const on = paths.has(f.path) || [...paths].some(p => f.path.startsWith(p + "/"));
-    out[f.wip + "\0" + f.path] = on;
-  });
-  return out;
-}
-if (selCommitBtn) selCommitBtn.onclick = () => {  // 選択を反映してコミット画面 (WIP のコミットフォーム) を開く
-  if (!isWip || !wipSelectionEnabled() || !wipCommitPanel) return;
-  wipCommitPanel.setChecks(wipPanelChecks());
-  if (wipCommitView.hidden) openWipCommit();
-  if (!wipCommitView.hidden) window.refreshFilesState({skipWipChanges: true});
-};
 function isUntrackedEntry(p) {  // 未追跡のファイル / 中がすべて未追跡のディレクトリ (git rm できない)
   const e = entryInfo[p] || {};
   return e.xy === "??" || (e.type === "tree" && e.st === "?") || wipStatusFiles.some(f => f.path === p && f.wip === "untracked");

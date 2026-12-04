@@ -21,8 +21,7 @@ function applySideMode() {
   sideScroll[changes ? "tree" : "changes"] = scroller.scrollTop;  // 切り替え元の一覧の位置
   list.hidden = changes;
   changesEl.hidden = !changes;
-  selBar.hidden = !wipSelectionEnabled();
-  sideTreeBtn.classList.toggle("on", !changes);
+    sideTreeBtn.classList.toggle("on", !changes);
   sideChangesBtn.classList.toggle("on", changes);
   scroller.scrollTop = sideScroll[changes ? "changes" : "tree"];  // 切り替え先の一覧の位置へ戻す
   selectEntry(null);

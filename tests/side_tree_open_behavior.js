@@ -50,7 +50,7 @@ async function open(url) {
   await p.until(() => p.row("a/sub") && p.row("a/x.txt"), "コミット表示でも、フォルダが展開する");
   check(p.g("current") === "" && p.rows().indexOf("a*") >= 0, "展開しても、右ペインは動かない");
   check(![...p.w.document.querySelectorAll("#list .entry")].some(e => e.getAttribute("draggable")), "コミット表示の行は、ドラッグできない");
-  check(p.w.document.querySelectorAll("#list input.ck").length === 0 && p.w.document.getElementById("selBar").hidden, "チェックと選択バー (移動を含む) は出ない");
+  check(p.w.document.querySelectorAll("#list input.ck").length === 0 && !p.w.document.getElementById("selBar") && !p.w.document.getElementById("selCommitBtn"), "チェックと左ペインのコミットボタンは出ない");
   p.w.document.querySelector('#list .entry[data-path="a"]').dispatchEvent(new p.w.MouseEvent("click", {bubbles: true, ctrlKey: true}));
   check(p.w.document.querySelectorAll("#list .entry.multi").length === 0, "コミット表示では、Ctrl + クリックで選択しない");
 

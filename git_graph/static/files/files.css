@@ -52,9 +52,6 @@
   .commit-sub a.commit-graph:hover, .compare-row a.commit-graph:hover { text-decoration: underline; }
   .compare-row { margin: 4px 0; word-break: break-word; font-size: 12px; }
   .compare-row .commit-subject { display: inline; font-weight: normal; color: #222; }
-  .sel-bar { margin: 4px 0; }
-  .sel-bar[hidden] { display: none; }
-  .sel-bar-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
   /* 左ペインのファイル操作メニュー (右クリック) */
   #fileTreeMenu.file-tree-menu {
     position: fixed;
