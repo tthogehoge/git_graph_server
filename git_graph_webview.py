@@ -557,11 +557,13 @@ def main():
         webview.settings["ALLOW_DOWNLOADS"] = True
     except (AttributeError, KeyError, TypeError):
         pass
+    # text_select=True: 表示中の文字列を選択・コピーできるようにする (既定は False で選択不可)
     win = webview.create_window(
         "Git Graph",
         url=url,
         width=1400,
         height=900,
+        text_select=True,
     )
     win.events.loaded += lambda: _on_loaded(win)
     window_closed = threading.Event()
