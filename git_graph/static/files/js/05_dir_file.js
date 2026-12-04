@@ -17,6 +17,7 @@ fileCopyBtn.onclick = () => {
 function clearFile() {  // ファイルを選ぶ前の表示に戻す
   closeEditor();
   if (typeof twoFileDiffPair !== "undefined") twoFileDiffPair = null;
+  if (typeof fileDataOld !== "undefined") fileDataOld = null;
   currentFile = ""; currentView = "";
   setDocumentTitle("");
   fileActions.hidden = true;

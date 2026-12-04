@@ -444,20 +444,30 @@ function saveDiffEdit() {
   if (!editing || !diffView || !fileData) return;
   const text = diffView.getText();
   if (text === null) return;
+  const both = typeof twoFileDiffPair !== "undefined" && twoFileDiffPair && fileDataOld;
+  const textOld = both && diffView.getTextOld ? diffView.getTextOld() : null;
+  if (both && textOld === null) return;
   const btn = document.getElementById("diffEditSave");
   if (btn) btn.disabled = true;
   const path = currentFile;
-  fetch("/api/file-save", {method: "POST", headers: {"Content-Type": "application/json"},
-                           body: JSON.stringify({path: path, content: text, sha: fileData.sha})})
-    .then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }))
-    .then(r => {
+  const saveOne = (p, content, sha) => fetch("/api/file-save", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({path: p, content: content, sha: sha}),
+  }).then(r => r.ok ? r.json() : r.text().then(m => { throw new Error(m || r.status); }));
+  const jobs = both
+    ? [saveOne(twoFileDiffPair.a, textOld, fileDataOld.sha), saveOne(path, text, fileData.sha)]
+    : [saveOne(path, text, fileData.sha)];
+  Promise.all(jobs)
+    .then(results => {
       editing = editDirty = false;
       fileData = null;
+      fileDataOld = null;
       const bar = content.querySelector(".edit-bar-diff");
       if (bar) bar.remove();
       if (diffView) diffView.close();
       diffView = null;
-      setFileMsg(r.message, true);
+      const msg = results.map(r => r.message).filter(Boolean).join(" / ") || results[0].message;
+      setFileMsg(msg, true);
       // 保存後は差分を読み直す (2 ファイル比較なら同じペアを開き直す)
       window.refreshFilesState({skipWipPanel: true}).then(() => {
         updateDiffBtn();

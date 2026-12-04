@@ -80,7 +80,7 @@ function createDiffEditorView(opts) {
   labels.append(labelOld, labelNew);
   box.append(bar, notes, labels, host);
   let editor = null, data = null, seq = 0, lastParams = null;
-  let editMode = false, editOnChange = null, editOnSave = null;
+  let editMode = false, editModeOld = false, editOnChange = null, editOnSave = null;
 
   function setNotes(lines, isError) {
     notes.textContent = "";
@@ -149,8 +149,9 @@ function createDiffEditorView(opts) {
       labels.hidden = false;
       editor = GGText.createDiffEditor({
         parent: host, old: a.content, new: b.content, path: data.path,
+        oldPath: data.old_path || data.path,
         collapse: collapse.checked, wrap: wrapBox.checked, vim: vimBox.checked, phrases: opts.phrases(),
-        editable: !!editMode, onChange: editOnChange, onSave: editOnSave,
+        editable: !!editMode, editableOld: !!editModeOld, onChange: editOnChange, onSave: editOnSave,
       });
       if (editor.view && editor.view.reconfigure) editor.view.reconfigure({diffConfig: DIFF_SCAN});
       const chunks = editor.chunkCount();
@@ -172,7 +173,7 @@ function createDiffEditorView(opts) {
     load: params => {
       const mine = ++seq;
       data = null;
-      editMode = false; editOnChange = null; editOnSave = null;
+      editMode = false; editModeOld = false; editOnChange = null; editOnSave = null;
       clear();
       setNotes([], false);
       notes.innerHTML = '<div class="de-loading"><div class="de-spin" aria-hidden="true"></div><div>' + text("loading") + "</div></div>";
@@ -186,16 +187,19 @@ function createDiffEditorView(opts) {
       }).catch(e => { if (mine === seq) setNotes([e.message], true); });
     },
     // 変更後側を編集可能にする (差分表示からの編集)。data が無いと何もしない。
+    // handlers.both: true なら変更前側も編集可能 (WIP の 2 ファイル比較)。
     setEditable: (on, handlers) => {
       handlers = handlers || {};
       editMode = !!on;
+      editModeOld = !!(on && handlers.both);
       editOnChange = on ? (handlers.onChange || null) : null;
       editOnSave = on ? (handlers.onSave || null) : null;
       if (data) render();
       if (on && editor) editor.focus();
     },
     getText: () => (editor && editor.getText ? editor.getText() : null),
+    getTextOld: () => (editor && editor.getTextOld ? editor.getTextOld() : null),
     isEditable: () => editMode,
-    close: () => { seq++; data = null; editMode = false; editOnChange = null; editOnSave = null; clear(); setNotes([], false); },
+    close: () => { seq++; data = null; editMode = false; editModeOld = false; editOnChange = null; editOnSave = null; clear(); setNotes([], false); },
   };
 }

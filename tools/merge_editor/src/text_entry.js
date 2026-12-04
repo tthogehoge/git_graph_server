@@ -118,9 +118,11 @@ function linkHorizontalScroll(views) {
 //   collapse: 変更のない行を折りたたむか。vim: Vim モードにするか (読み取り専用なので、移動・検索・コピーのキーだけ働く。両側のペインに効く)。phrases: 検索パネルなどの文言の翻訳 (createTextEditor と同じ)。
 // 改行は LF として扱うので、改行コードだけの違いは差分に出ない (呼び出し側で、両側の改行コードを見て知らせる)。
 export function createDiffEditor(opts) {
-  // opts.editable: true なら変更後 (b) だけ編集できる (ファイル差分からの編集)。変更前 (a) は常に読み取り専用。
+  // opts.editable: true なら変更後 (b) を編集できる (ファイル差分からの編集)。
+  // opts.editableOld: true なら変更前 (a) も編集できる (WIP の 2 ファイル比較など)。
   // opts.wrap: 長い行を折り返すか (省略時は折り返さない)。setWrap で後から切り替えられる。
   const editable = !!opts.editable;
+  const editableOld = !!opts.editableOld;
   const vimSlot = new Compartment();
   const wrapSlot = new Compartment();
   const vimExtension = on => on ? vim({status: true}) : [];
@@ -134,22 +136,23 @@ export function createDiffEditor(opts) {
     THEME,
     EditorView.contentAttributes.of({spellcheck: "false", autocorrect: "off", autocapitalize: "off"}),
   ];
-  const aExt = [
+  function editableExt(pathForLang) {
+    return [
+      ...shared, history(), highlightActiveLine(), EditorState.readOnly.of(false),
+      keymap.of([
+        {key: "Mod-s", preventDefault: true, run: () => { if (opts.onSave) opts.onSave(); return true; }},
+        ...searchKeymap, ...historyKeymap, ...defaultKeymap,
+      ]),
+      EditorView.updateListener.of(update => { if (update.docChanged && opts.onChange) opts.onChange(); }),
+      ...(languageName(pathForLang || opts.path || "") === "markdown" ? [markdownListIndent, ...mdTableExtension()] : []),
+    ];
+  }
+  const readOnlyExt = [
     ...shared, EditorState.readOnly.of(true),
     keymap.of([...searchKeymap, ...defaultKeymap]),
   ];
-  const bExt = editable ? [
-    ...shared, history(), highlightActiveLine(), EditorState.readOnly.of(false),
-    keymap.of([
-      {key: "Mod-s", preventDefault: true, run: () => { if (opts.onSave) opts.onSave(); return true; }},
-      ...searchKeymap, ...historyKeymap, ...defaultKeymap,
-    ]),
-    EditorView.updateListener.of(update => { if (update.docChanged && opts.onChange) opts.onChange(); }),
-    ...(languageName(opts.path || "") === "markdown" ? [markdownListIndent, ...mdTableExtension()] : []),  // 差分エディタで Markdown の表を編集するときも同じ操作
-  ] : [
-    ...shared, EditorState.readOnly.of(true),
-    keymap.of([...searchKeymap, ...defaultKeymap]),
-  ];
+  const aExt = editableOld ? editableExt(opts.oldPath || opts.path) : readOnlyExt;
+  const bExt = editable ? editableExt(opts.path) : readOnlyExt;
   const view = new MergeView({
     a: {doc: opts.old, extensions: aExt}, b: {doc: opts.new, extensions: bExt},
     parent: opts.parent, highlightChanges: true, gutter: true, diffConfig: PRECISE_DIFF,
@@ -169,6 +172,7 @@ export function createDiffEditor(opts) {
       return go(view.b);
     },
     getText: () => view.b.state.doc.toString(),  // 変更後側の本文 (editable 時の保存用)
+    getTextOld: () => view.a.state.doc.toString(),  // 変更前側の本文 (editableOld 時の保存用)
     setVim: on => { for (const v of [view.a, view.b]) v.dispatch({effects: vimSlot.reconfigure(vimExtension(on))}); },
     setWrap: on => { for (const v of [view.a, view.b]) v.dispatch({effects: wrapSlot.reconfigure(wrapExtension(!!on))}); },
     focus: () => view.b.focus(),

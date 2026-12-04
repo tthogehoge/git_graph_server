@@ -83,6 +83,7 @@ function openTwoFileDiff(pathA, pathB, opts) {
   currentFile = pathB;  // 後側を「開いているファイル」扱い (URL 用 / 編集対象)
   currentView = "diff";
   fileData = null;  // 編集時に /api/file で取り直す
+  if (typeof fileDataOld !== "undefined") fileDataOld = null;
   dirLogOn = commitLogOn = false;
   dirActions.hidden = true;
   fileActions.hidden = false;
