@@ -49,30 +49,44 @@ document.addEventListener("keydown", ev => {
     if (typeof switchViewCommit === "function") switchViewCommit(nh, {keepLog: true});
   }, 80);
 });
-function openTwoFileDiff(pathA, pathB, opts) {
-  // 同じコミット (または WIP) 上の 2 ファイルを差分エディタで並べて表示する
-  // opts.push: URL を履歴に積む (右クリックから開いたとき)。restore では false
-  if (!leaveEdit()) return;
-  closeEditor();
-  showFilePane();
-  currentFile = pathB;  // 後側を「開いているファイル」扱い (URL 用)
-  currentView = "diff";
-  dirLogOn = commitLogOn = false;
-  dirActions.hidden = true;
-  fileActions.hidden = false;
+let twoFileDiffPair = null;  // {a, b}: 2 ファイル比較中 (右クリック差分)。null なら通常の 1 ファイル差分
+
+function applyTwoFileDiffActions(pathA, pathB) {
+  // 2 ファイル比較のツールバー。作業ツリーなら右側 (pathB) を編集できる
+  twoFileDiffPair = {a: pathA, b: pathB};
   fileDiffBtn.hidden = true;
-  fileContentBtn.hidden = false;
-  fileEditBtn.hidden = true;
-  fileExtEditBtn.hidden = true;
+  fileContentBtn.hidden = false;  // 右側のファイル内容へ
+  const canEdit = isWip && CAN_EDIT;
+  fileEditBtn.hidden = !canEdit;
+  fileEditBtn.disabled = !canEdit;
+  fileExtEditBtn.hidden = !(DESKTOP && isWip);
+  fileExtEditBtn.disabled = !(DESKTOP && isWip);
   fileLogBtn.hidden = true;
   fileCommitLogBtn.hidden = true;
   fileBlameBtn.hidden = true;
   fileGraphLogBtn.hidden = true;
   fileDownloadBtn.hidden = true;
   fileCopyBtn.disabled = true;
-  if (fileDeleteBtn) fileDeleteBtn.disabled = true;
-  if (fileMoveBtn) fileMoveBtn.disabled = true;
+  if (fileDeleteBtn) { fileDeleteBtn.hidden = true; fileDeleteBtn.disabled = true; }
+  if (fileMoveBtn) { fileMoveBtn.hidden = true; fileMoveBtn.disabled = true; }
+  if (fileExtDiffBtn) fileExtDiffBtn.hidden = true;
+  if (fileMergeBtn) fileMergeBtn.hidden = true;
   if (typeof updateUploadBtn === "function") updateUploadBtn();
+}
+
+function openTwoFileDiff(pathA, pathB, opts) {
+  // 同じコミット (または WIP) 上の 2 ファイルを差分エディタで並べて表示する
+  // opts.push: URL を履歴に積む (右クリックから開いたとき)。restore では false
+  if (!leaveEdit()) return;
+  closeEditor();
+  showFilePane();
+  currentFile = pathB;  // 後側を「開いているファイル」扱い (URL 用 / 編集対象)
+  currentView = "diff";
+  fileData = null;  // 編集時に /api/file で取り直す
+  dirLogOn = commitLogOn = false;
+  dirActions.hidden = true;
+  fileActions.hidden = false;
+  applyTwoFileDiffActions(pathA, pathB);
   const label = pathA + " → " + pathB;
   setDocumentTitle(t("file_diff_title", {path: label}));
   title.textContent = t("file_diff_title", {path: label});
@@ -105,6 +119,7 @@ function openTwoFileDiff(pathA, pathB, opts) {
 }
 
 function loadFileDiff(path) {  // 右ペインに、このファイルの差分を差分エディタ (変更前 | 変更後) で出す
+  twoFileDiffPair = null;
   closeEditor();  // 表示のエディタ
   fileDiffBtn.hidden = true;  // 差分表示中は内容ボタンだけ (差分ボタンは出さない)
   fileContentBtn.hidden = false;

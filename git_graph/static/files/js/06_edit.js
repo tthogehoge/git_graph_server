@@ -126,23 +126,28 @@ function leaveEdit() {  // 編集中なら、変更を捨ててよいか確認�
   if (bar) bar.remove();
   if (keepDiff) {
     if (diffView.isEditable && diffView.isEditable()) diffView.setEditable(false);
-    // 差分表示のボタン配置に戻す
-    fileDiffBtn.hidden = true;
-    fileContentBtn.hidden = false;
-    fileEditBtn.hidden = false;
-    fileExtEditBtn.hidden = false;
-    fileExtEditBtn.disabled = !(DESKTOP && isWip);
-    fileLogBtn.hidden = !logHash();
-    fileCommitLogBtn.hidden = !logHash();
-    fileLogBtn.disabled = !logHash();
-    fileBlameBtn.hidden = false;
-    fileBlameBtn.disabled = (fileData && fileData.binary) || (isWip && !wipHead);
-    fileGraphLogBtn.hidden = true;
-    fileDownloadBtn.hidden = false;
-    fileCopyBtn.disabled = !CAN_COPY || isWip;
-    updateDiffBtn();
-    updateRmBtns();
-    if (fileData) title.textContent = t("file_diff_title", {path: currentFile});
+    // 差分表示のボタン配置に戻す (2 ファイル比較と通常差分で分ける)
+    if (typeof twoFileDiffPair !== "undefined" && twoFileDiffPair && typeof applyTwoFileDiffActions === "function") {
+      applyTwoFileDiffActions(twoFileDiffPair.a, twoFileDiffPair.b);
+      title.textContent = t("file_diff_title", {path: twoFileDiffPair.a + " → " + twoFileDiffPair.b});
+    } else {
+      fileDiffBtn.hidden = true;
+      fileContentBtn.hidden = false;
+      fileEditBtn.hidden = false;
+      fileExtEditBtn.hidden = false;
+      fileExtEditBtn.disabled = !(DESKTOP && isWip);
+      fileLogBtn.hidden = !logHash();
+      fileCommitLogBtn.hidden = !logHash();
+      fileLogBtn.disabled = !logHash();
+      fileBlameBtn.hidden = false;
+      fileBlameBtn.disabled = (fileData && fileData.binary) || (isWip && !wipHead);
+      fileGraphLogBtn.hidden = true;
+      fileDownloadBtn.hidden = false;
+      fileCopyBtn.disabled = !CAN_COPY || isWip;
+      updateDiffBtn();
+      updateRmBtns();
+      if (fileData) title.textContent = t("file_diff_title", {path: currentFile});
+    }
     return true;
   }
   closeEditor();
@@ -453,10 +458,14 @@ function saveDiffEdit() {
       if (diffView) diffView.close();
       diffView = null;
       setFileMsg(r.message, true);
-      // 保存後は差分を読み直す
+      // 保存後は差分を読み直す (2 ファイル比較なら同じペアを開き直す)
       window.refreshFilesState({skipWipPanel: true}).then(() => {
         updateDiffBtn();
-        loadFileDiff(path);
+        if (typeof twoFileDiffPair !== "undefined" && twoFileDiffPair && typeof openTwoFileDiff === "function") {
+          openTwoFileDiff(twoFileDiffPair.a, twoFileDiffPair.b, {push: false});
+        } else {
+          loadFileDiff(path);
+        }
       });
     })
     .catch(e => {
