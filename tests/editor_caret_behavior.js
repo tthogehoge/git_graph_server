@@ -1,7 +1,8 @@
 // エディタの位置の引き継ぎの検査。実際の vendor/text_editor.js (CodeMirror) を jsdom で動かす。
 // (1) 差分エディタで「編集」を押す (diff_editor_view.js の setEditable): エディタを作り直すので、カーソルとスクロールを引き継ぐこと。
 //     スクロールだけしてカーソルが画面外のときは、見えている最上部へ移すこと。
-// (2) 内容表示 (読み取り専用) → 「編集」(files/js/06_edit.js の startEdit と同じ capture): カーソルを引き継ぐこと。
+// (2) 内容表示 (読み取り専用) → 「編集」、および「編集」→ 内容表示 (キャンセル・保存後の復帰)
+//     (files/js/06_edit.js の captureViewerCarry / captureEditCarry / carryEditPos と同じ処理): カーソルを引き継ぐこと。
 // 実行: node tests/editor_caret_behavior.js (jsdom が require できること)。tests/test_editor_caret.py から呼ぶ。失敗は終了コード 1 と標準エラーへ。
 const fs = require("fs"), path = require("path");
 const {JSDOM} = require("jsdom");
@@ -146,6 +147,19 @@ function newWindow(html) {
       carryOver(editor, carry);
       check(editor.view.state.selection.main.anchor === POS,
         "スクロールのみのときは見えている位置へカーソルを移す (実際: " + editor.view.state.selection.main.anchor + ", 期待: " + POS + ")");
+    }
+    {  // 編集 -> 内容表示 (キャンセル・保存後の復帰)。captureEditCarry は、どのファイルの位置かも覚える
+      const viewer = build();
+      viewer.view.dispatch({selection: {anchor: POS + 5, head: POS + 5}});
+      viewer.view.coordsAtPos = () => ({top: 100, bottom: 120, left: 0, right: 10});  // カーソルは画面内 (jsdom では測れないので明示する)
+      viewer.view.scrollDOM.getBoundingClientRect = () => ({top: 0, bottom: 600, left: 0, right: 800, width: 800, height: 600});
+      const carry = capture(viewer);
+      carry.path = "a.txt";
+      viewer.destroy();
+      const editor = build();
+      carryOver(editor, carry);
+      check(editor.view.state.selection.main.anchor === POS + 5,
+        "編集->内容表示でもカーソルが保持される (実際: " + editor.view.state.selection.main.anchor + ", 期待: " + (POS + 5) + ")");
     }
   }
 

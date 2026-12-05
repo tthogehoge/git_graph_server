@@ -2,7 +2,9 @@
 // ---- 編集 (作業ツリーのみ) ----
 // 編集欄では改行が LF になるので、保存時にサーバー側で元の改行コード・文字コード・BOM に戻す
 let fileData = null, editing = false, editDirty = false, textEditor = null;
+let editorIsEditing = false;  // textEditor が編集欄のものか (内容表示の読み取り専用エディタと区別する。editing フラグはエディタを閉じる前に変わるため)
 let pendingEditCarry = null;  // openView が「編集」へ移る前に覚える、表示のエディタのカーソルとスクロール (startEdit が受け取る)
+let pendingViewerCarry = null;  // closeEditor が「編集」を閉じる前に覚える、編集欄のカーソルとスクロール (内容表示を作り直すときに戻す)
 const VIM_KEY = "gitGraphEditorVim";
 const WRAP_KEY = "gitGraphEditorWrap";
 let vimOn = false;  // Vim モード。ワークツリー設定 > localStorage > 既定
@@ -29,9 +31,11 @@ function setWrapPref(on) {  // 折り返しの設定 (表示・編集・差分�
 const EOL_LABEL = {crlf: "CRLF", lf: "LF", cr: "CR"};
 let diffView = null;  // 右ペインの差分エディタ (view=diff)
 function closeEditor() {
+  if (textEditor && editorIsEditing && currentView === "edit") pendingViewerCarry = captureEditCarry();  // 編集欄を壊す前に位置を覚える (キャンセル・保存後に内容表示へ戻す)
   saveFileScroll();
   if (mdScrollCleanup) { mdScrollCleanup(); mdScrollCleanup = null; }
   if (textEditor) { textEditor.destroy(); textEditor = null; }
+  editorIsEditing = false;
   if (diffView) { diffView.close(); diffView = null; }
 }
 function fileTitle(r, lang) { return r.path + (lang ? " (" + lang + ")" : "") + (r.encoding ? " [" + r.encoding + "]" : ""); }
@@ -55,7 +59,7 @@ function saveFileScroll() {
   try {
     if (textEditor) {
       const top = textEditor.getScrollTop();
-      fileScrollPos[scrollKey(currentFile, editing ? "edit" : "")] = top;
+      fileScrollPos[scrollKey(currentFile, editorIsEditing ? "edit" : "")] = top;
     } else {
       const main = document.getElementById("main");
       if (main) fileScrollPos[scrollKey(currentFile, "main")] = main.scrollTop;
@@ -113,7 +117,9 @@ function showCode(r, previewKind) {  // ファイルの内容を、読み取り�
     closeEditor();
     textEditor = GGText.createTextEditor({parent: host, text: r.content, path: r.path, readOnly: true, vim: vimOn, wrap: wrapOn, phrases: editorPhrases()});
     title.textContent = fileTitle(r, textEditor.language);
-    if (!restoreCmScroll(r.path || currentFile, false)) jumpToHashLine();
+    const carry = pendingViewerCarry;  // 編集欄からの復帰 (キャンセル・保存) なら、カーソルとスクロールを戻す
+    pendingViewerCarry = null;
+    if (!((carry && carry.path === (r.path || currentFile) && carryEditPos(textEditor, carry)) || restoreCmScroll(r.path || currentFile, false))) jumpToHashLine();
     else if (/^#L\d+$/.test(location.hash)) jumpToHashLine();  // #L 指定があれば記憶より優先
   }).catch(e => {  // エディタを読み込めなくても、内容は読めるようにする
     if (fileData === r && host.isConnected) content.innerHTML = '<p class="hint">' + esc(e.message) + '</p><pre>' + esc(r.content) + '</pre>';
@@ -321,6 +327,20 @@ function captureViewerCarry() {  // leaveEdit() が表示のエディタを閉�
   } catch (e) { /* 測れなければ画面上端に出す */ }
   return {anchor: seen == null ? sel.anchor : head, head: head, margin: margin};
 }
+function captureEditCarry() {  // 編集欄を閉じる前に、カーソル位置と、その行の画面内での位置を覚える (closeEditor から呼ぶ。内容表示に戻すときに使う)
+  if (!textEditor || !textEditor.view) return null;
+  const view = textEditor.view;
+  const sel = view.state.selection.main;
+  const seen = visibleHeadPos(view, sel.head);
+  const head = seen == null ? sel.head : seen;
+  let margin = 0;  // カーソルの行の上端が、画面上端から何 px 下にあったか (内容表示で同じ位置に出す)
+  try {
+    const scrollRect = view.scrollDOM.getBoundingClientRect();
+    const lineRect = view.coordsAtPos(view.state.doc.lineAt(head).from);
+    if (scrollRect && lineRect) margin = Math.max(0, lineRect.top - scrollRect.top);
+  } catch (e) { /* 測れなければ画面上端に出す */ }
+  return {path: currentFile, anchor: seen == null ? sel.anchor : head, head: head, margin: margin};
+}
 function carryEditPos(editor, carry) {  // 表示から編集へ、カーソルとスクロール位置を引き継ぐ (エディタを作り直すため)
   if (!editor || !editor.view || !carry) return false;
   const view = editor.view, len = view.state.doc.length;
@@ -382,6 +402,7 @@ function startEdit() {
       }, onSave: saveEdit,
       onQuit: force => { if (force) editDirty = false; if (leaveEdit()) backToContent(); },  // Vim の :q / :q!
     });
+    editorIsEditing = true;
     if (!carryEditPos(textEditor, carry)) restoreCmScroll(currentFile, true);
     if (mdEdit) {
       MdAttach.bind(host, {  // 画像のドロップ / 図のペースト → attachments へアップロードして、リンクを貼る
