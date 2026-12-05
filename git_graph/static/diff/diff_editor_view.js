@@ -169,6 +169,34 @@ function createDiffEditorView(opts) {
     if (editor && editor.setWrap) editor.setWrap(wrapOn);
   };
   vimBox.onchange = () => { vimPref.set(vimBox.checked); if (editor) editor.setVim(vimBox.checked); };
+  function carrySide(v) {  // エディタを作り直す前に、カーソル位置と、その行の画面内での位置を覚える
+    if (!v || !v.state) return null;
+    const s = v.state.selection.main;
+    let head = s.head;
+    try {  // 読み取り専用のスクロールではカーソルは動かない。画面外なら、見えている最上部へ移す
+      const rect = v.scrollDOM ? v.scrollDOM.getBoundingClientRect() : null;
+      const headRect = rect && v.coordsAtPos(s.head);
+      if (rect && (!headRect || headRect.top < rect.top - 1 || headRect.bottom > rect.bottom + 1)) {
+        const content = v.contentDOM ? v.contentDOM.getBoundingClientRect() : rect;
+        const pos = v.posAtCoords({x: content.left + 2, y: rect.top + 2});
+        if (pos != null) head = pos;
+      }
+    } catch (e) { /* 測れないときはそのまま */ }
+    let margin = 0;  // カーソルの行の上端が、画面上端から何 px 下にあったか
+    try {
+      const scrollRect = v.scrollDOM ? v.scrollDOM.getBoundingClientRect() : null;
+      const lineRect = scrollRect && v.coordsAtPos(v.state.doc.lineAt(head).from);
+      if (scrollRect && lineRect) margin = Math.max(0, lineRect.top - scrollRect.top);
+    } catch (e) { /* 測れなければ画面上端に出す */ }
+    return {anchor: head, head: head, margin: margin};
+  }
+  function restoreSide(v, c) {  // 作り直したエディタに、カーソルとスクロール位置を戻す
+    if (!v || !v.state || !c) return;
+    const len = v.state.doc.length;
+    // scrollIntoView (CM の測定後に効く) で位置を出す。生の scrollTop 設定は、直後の再描画でずれるため
+    v.dispatch({selection: {anchor: Math.min(c.anchor, len), head: Math.min(c.head, len)},
+                effects: v.constructor.scrollIntoView(Math.min(c.head, len), {y: "start", yMargin: c.margin || 0})});
+  }
   return {
     load: params => {
       const mine = ++seq;
@@ -190,11 +218,15 @@ function createDiffEditorView(opts) {
     // handlers.both: true なら変更前側も編集可能 (WIP の 2 ファイル比較)。
     setEditable: (on, handlers) => {
       handlers = handlers || {};
+      const carry = editor ? {a: carrySide(editor.view.a), b: carrySide(editor.view.b)} : null;  // 編集の切替でエディタを作り直すので、位置を覚える
       editMode = !!on;
       editModeOld = !!(on && handlers.both);
       editOnChange = on ? (handlers.onChange || null) : null;
       editOnSave = on ? (handlers.onSave || null) : null;
-      if (data) render();
+      if (data) {
+        render();
+        if (carry && editor) { restoreSide(editor.view.a, carry.a); restoreSide(editor.view.b, carry.b); }
+      }
       if (on && editor) editor.focus();
     },
     getText: () => (editor && editor.getText ? editor.getText() : null),

@@ -573,6 +573,7 @@ function showFileContentView() {  // 差分 / ログ / blame から内容表示�
 }
 function openView(view) {
   if (!currentFile || view === currentView) return;
+  pendingEditCarry = view === "edit" && typeof captureViewerCarry === "function" ? captureViewerCarry() : null;  // leaveEdit が表示のエディタを閉じる前に位置を覚える
   if (!leaveEdit()) return;
   history.pushState({path: current, file: currentFile, view: view, viaPush: true}, "", pageUrl(current, currentFile, view));
   if (currentView === "edit" || !fileData) loadFile(currentFile, false).then(() => renderView(view));  // 編集欄を閉じて内容を出し直す

@@ -2,6 +2,7 @@
 // ---- 編集 (作業ツリーのみ) ----
 // 編集欄では改行が LF になるので、保存時にサーバー側で元の改行コード・文字コード・BOM に戻す
 let fileData = null, editing = false, editDirty = false, textEditor = null;
+let pendingEditCarry = null;  // openView が「編集」へ移る前に覚える、表示のエディタのカーソルとスクロール (startEdit が受け取る)
 const VIM_KEY = "gitGraphEditorVim";
 const WRAP_KEY = "gitGraphEditorWrap";
 let vimOn = false;  // Vim モード。ワークツリー設定 > localStorage > 既定
@@ -296,8 +297,44 @@ function bindHtmlEditScrollSync() {
     prev.removeEventListener("scroll", onRight);
   };
 }
+function visibleHeadPos(view, head) {  // 読み取り専用のスクロールではカーソルは動かない。カーソルが画面外なら、見えている最上部の位置を出す (見えているなら null)
+  try {
+    const rect = view.scrollDOM.getBoundingClientRect();
+    const headRect = view.coordsAtPos(head);
+    if (headRect && headRect.top >= rect.top - 1 && headRect.bottom <= rect.bottom + 1) return null;
+    const content = view.contentDOM.getBoundingClientRect();
+    const pos = view.posAtCoords({x: content.left + 2, y: rect.top + 2});
+    return pos == null ? null : pos;
+  } catch (e) { return null; }
+}
+function captureViewerCarry() {  // leaveEdit() が表示のエディタを閉じる前に、カーソル位置と、その行の画面内での位置を覚える (openView から呼ぶ)
+  if (editing || !textEditor || !textEditor.view) return null;
+  const view = textEditor.view;
+  const sel = view.state.selection.main;
+  const seen = visibleHeadPos(view, sel.head);
+  const head = seen == null ? sel.head : seen;
+  let margin = 0;  // カーソルの行の上端が、画面上端から何 px 下にあったか (編集欄で同じ位置に出す)
+  try {
+    const scrollRect = view.scrollDOM.getBoundingClientRect();
+    const lineRect = view.coordsAtPos(view.state.doc.lineAt(head).from);
+    if (scrollRect && lineRect) margin = Math.max(0, lineRect.top - scrollRect.top);
+  } catch (e) { /* 測れなければ画面上端に出す */ }
+  return {anchor: seen == null ? sel.anchor : head, head: head, margin: margin};
+}
+function carryEditPos(editor, carry) {  // 表示から編集へ、カーソルとスクロール位置を引き継ぐ (エディタを作り直すため)
+  if (!editor || !editor.view || !carry) return false;
+  const view = editor.view, len = view.state.doc.length;
+  if (carry.anchor > len || carry.head > len) return false;  // 内容が変わっているときは諦める
+  // scrollIntoView (CM の測定後に効く) で位置を出す。作り直し直後の生の scrollTop 設定は、直後の再描画でずれるため
+  view.dispatch({selection: {anchor: carry.anchor, head: carry.head},
+                 effects: view.constructor.scrollIntoView(carry.head, {y: "start", yMargin: carry.margin || 0})});
+  return true;
+}
 function startEdit() {
   if (!fileData || !fileData.editable || !currentFile) return;
+  let carry = pendingEditCarry;  // openView が覚えておいた、表示のエディタからの引き継ぎ
+  pendingEditCarry = null;
+  if (!carry && !editing && textEditor && textEditor.view) carry = captureViewerCarry();
   closeEditor();  // 表示のエディタ
   editing = true; editDirty = false;
   setFileMsg("", true);
@@ -345,7 +382,7 @@ function startEdit() {
       }, onSave: saveEdit,
       onQuit: force => { if (force) editDirty = false; if (leaveEdit()) backToContent(); },  // Vim の :q / :q!
     });
-    restoreCmScroll(currentFile, true);
+    if (!carryEditPos(textEditor, carry)) restoreCmScroll(currentFile, true);
     if (mdEdit) {
       MdAttach.bind(host, {  // 画像のドロップ / 図のペースト → attachments へアップロードして、リンクを貼る
         getView: () => textEditor && textEditor.view, mdPath: () => currentFile, t: t, status: setStatus,
