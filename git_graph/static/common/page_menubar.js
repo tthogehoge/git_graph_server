@@ -509,7 +509,29 @@ function mbSay(text, state) {  // メッセージ欄。state: true = 成功 / fa
     menu.style.removeProperty("--menu-left");
     menu.style.removeProperty("--menu-top");
   }
-  // グラフ画面の positionMenuNearPointer と同じ (右クリックでメニューをポインタ付近に出す)
+  // ツールバーのボタン直下に出し、はみ出したら左右・上下を画面内に収める
+  function positionMenuBelowButton(menu, btn) {
+    if (!menu || !btn) return;
+    const edge = 8, gap = 2;
+    menu.classList.add("near-pointer");
+    // いったん仮位置で幅を測る
+    menu.style.setProperty("--menu-left", "0px");
+    menu.style.setProperty("--menu-top", "0px");
+    const br = btn.getBoundingClientRect();
+    const rect = menu.getBoundingClientRect();
+    let left = br.left;
+    // 右端基準だったその他メニューは、ボタン右端に合わせたうえで左にはみ出さないよう調整
+    if (menu.id === "otherActions") left = br.right - rect.width;
+    if (left + rect.width > window.innerWidth - edge) left = window.innerWidth - rect.width - edge;
+    left = Math.max(edge, left);
+    let top = br.bottom + gap;
+    if (top + rect.height > window.innerHeight - edge) {
+      top = Math.max(edge, br.top - rect.height - gap);
+    }
+    menu.style.setProperty("--menu-left", left + "px");
+    menu.style.setProperty("--menu-top", top + "px");
+  }
+  // 右クリック等でポインタ付近に出す (画面内に clamp)
   function positionMenuNearPointer(menu, ev) {
     if (!menu || !ev || (ev.detail === 0 && ev.type !== "contextmenu")) return;
     const gap = 12, edge = 8;
@@ -737,7 +759,10 @@ function mbSay(text, state) {  // メッセージ欄。state: true = 成功 / fa
     closeMenus();
     $(m).hidden = !open;
     $(b).setAttribute("aria-expanded", String(open));
-    if (open) restoreMenuPosition($(m));  // ツールバーから開くときは通常位置
+    if (open) {
+      // ツールバーから開くときも画面内に収める (狭い画面・折り返しでその他が左に寄ると right:0 では左にはみ出す)
+      positionMenuBelowButton($(m), $(b));
+    }
     if (open && ev.detail === 0) menuButtons($(m))[0]?.focus();
   }));
   bar.addEventListener("keydown", ev => {
