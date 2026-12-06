@@ -15,7 +15,7 @@ from . import app_state as state, tmpdir
 from .i18n import UserError
 from .routing import route
 
-KEEP_JOBS = 8  # 終了したジョブの結果を残す数 (古いものから消す。実行中は残す)
+KEEP_JOBS = 16  # 終了したジョブの結果を残す数 (古いものから消す。実行中は残す。タブでいくつも実行するため多め)
 OUTPUT_CHUNK = 256 * 1024  # /api/console-output の 1 回の応答で返す最大バイト数
 KILL_WAIT = 5.0  # 停止要求後、強制終了するまでの待ち時間 (秒)
 

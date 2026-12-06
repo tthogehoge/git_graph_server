@@ -1,19 +1,26 @@
 // コマンドを入力してバックグラウンドで実行し、出力を表示する (その他メニューの「コマンド実行」)。
 // 出力に現れた「パス:行番号」(コンパイラや make のエラー行) をリンクにして、クリックで
 // ファイル表示 (作業ツリー = WIP) のその行へ飛べる。
+// タブを増やして、タブごとに別々のコマンドを実行できる (タブごとに入力・出力・実行状態を持つ)。
 // グラフ画面 (06_git_ops.js の showConsoleRun) とファイル表示 (07_boot.js の showOtherConsole) から、
 // 各自のコンテナに入れて使う: container.innerHTML = ConsoleView.html(); ConsoleView.bind(container);
-// 実行中のコマンドはサーバー側にあり、ジョブ番号をタブの sessionStorage に残すので、
-// 画面を切り替えたり再読み込みしたりしても、開き直せばその続き (最後の実行の出力) を表示する。
+// 実行中のコマンドはサーバー側にあり、ジョブ番号をタブごとに sessionStorage に残すので、
+// 画面を切り替えたり再読み込みしたりしても、開き直せばタブごとの前回の出力を表示する。
 const ConsoleView = (function () {
-  const JOB_KEY = "gitGraphConsoleJob";
-  let cur = null;         // {id, offset, root}: 表示しているジョブ・受け取ったまでのバイト数・実行ディレクトリ
-  let pendingTail = "";   // 改行をまたいで受けた、まだ出していない末尾 (行の途中でリンクが切れないようにする)
-  let seq = 0;            // 表示を作り直したら古いポーリングを止める
+  const TABS_KEY = "gitGraphConsoleTabs";
+  const OLD_JOB_KEY = "gitGraphConsoleJob";  // タブが無い時代の残り。引き継ぐために読む
+  let tabs = [];     // タブごとの状態: {key, cmd, id, offset, root, running, tail}
+                     //   id: サーバー側のジョブ番号 (まだ実行していないなら null)
+                     //   offset: そこまで受け取った出力のバイト数、root: 実行ディレクトリ
+                     //   tail: 改行をまたいで受けた、まだ出していない末尾 (行の途中でリンクが切れないようにする)
+  let activeKey = 0;  // 開いているタブ
+  let uid = 0;        // タブの番号 (タブを消してもずれないように)
+  let seq = 0;        // 表示を作り直したら古いポーリングを止める
   let timer = null;
+  let rootEl = null;
 
   function esc(s) {
-    return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+    return String(s).replace(/[&<>\"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   }
 
   function postJson(url, body) {
@@ -30,46 +37,65 @@ const ConsoleView = (function () {
     return true;
   }
 
-  // 1 行を HTML にする。パスと行番号のところだけリンクにする
-  function lineHtml(line) {
+  // 1 行を HTML にする。パスと行番号のところだけリンクにする (href も入れるので中クリックでも正しい先が出る)。
+  // リポジトリの外の絶対パスなど、飛べないところはリンクにしない
+  function lineHtml(line, rootDir) {
     let out = "", last = 0, m;
     FILELINE.lastIndex = 0;
     while ((m = FILELINE.exec(line))) {
       if (!isFileRef(m[1], line.slice(0, m.index))) continue;
+      const url = fileUrl(rootDir, m[1], m[2]);
+      if (!url) continue;
       out += esc(line.slice(last, m.index)) +
-        '<a href="#" class="console-file" data-path="' + esc(m[1]) + '" data-line="' + m[2] + '">' + esc(m[0]) + "</a>";
+        '<a href="' + esc(url) + '" class="console-file" data-path="' + esc(m[1]) + '" data-line="' + m[2] + '">' + esc(m[0]) + "</a>";
       last = m.index + m[0].length;
     }
     return out + esc(line.slice(last));
   }
 
-  function outHtml(text) {
-    return text.split("\n").map(lineHtml).join("\n");
+  function outHtml(text, rootDir) {
+    return text.split("\n").map(line => lineHtml(line, rootDir)).join("\n");
   }
 
   function html() {
-    return '<div id="consoleRun">' +
-      '<form id="consoleForm" class="console-form">' +
-      '<input type="text" id="consoleCmd" autocomplete="off" spellcheck="false" placeholder="' + esc(t("console_placeholder")) + '">' +
-      '<button type="submit" class="sbtn" id="consoleStartBtn">' + esc(t("console_start")) + "</button>" +
-      '<button type="button" class="sbtn" id="consoleStopBtn" hidden>' + esc(t("console_stop")) + "</button>" +
-      "</form>" +
-      '<div class="meta" id="consoleStatus"></div>' +
-      '<pre id="consoleOut" class="console-out"></pre>' +
-      "</div>";
+    return '<div id="consoleRun"><div id="consoleTabs" class="console-tabs"></div><div id="consolePanels"></div></div>';
   }
 
   function $(sel, root) { return root.querySelector(sel); }
-  function setStatus(root, text) { $("#consoleStatus", root).textContent = text; }
-  function outEl(root) { return $("#consoleOut", root); }
+  function byKey(key) { return tabs.find(tb => tb.key === key); }
+  function panelEl(key) { return rootEl && rootEl.querySelector('.console-panel[data-key="' + key + '"]'); }
+  function setStatus(panel, text) { $(".consoleStatus", panel).textContent = text; }
+
+  function tabLabel(tb) {
+    const s = (tb.cmd || "").split("\n")[0].trim();
+    return s || t("console_new_tab");
+  }
 
   function save() {
-    try { sessionStorage.setItem(JOB_KEY, JSON.stringify(cur)); } catch (e) { /* 残らなくても動く */ }
+    try {
+      sessionStorage.setItem(TABS_KEY, JSON.stringify(
+        tabs.map(tb => ({cmd: tb.cmd, id: tb.id, root: tb.root}))
+      ));
+    } catch (e) { /* 残らなくても動く */ }
+  }
+
+  // 前回開いていたときのタブを復元する (タブが無い時代の単一ジョブも引き継ぐ)
+  function load() {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(TABS_KEY) || "null");
+      if (Array.isArray(arr) && arr.length) {
+        return arr.filter(x => x && typeof x === "object").map(x => ({
+          cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
+        }));
+      }
+      const old = JSON.parse(sessionStorage.getItem(OLD_JOB_KEY) || "null");
+      if (old && old.id) return [{cmd: "", id: Number(old.id) || null, root: String(old.root || "")}];
+    } catch (e) { /* 残らなくても動く */ }
+    return null;
   }
 
   // ファイル表示の URL。絶対パスなら実行ディレクトリ (root) から相対パスに直し、リポジトリの外なら null
-  function fileUrl(path, line) {
-    const rootDir = cur && cur.root;
+  function fileUrl(rootDir, path, line) {
     let p = path;
     if (rootDir && p.startsWith(rootDir + "/")) p = p.slice(rootDir.length + 1);
     if (!p || p.startsWith("/")) return null;
@@ -78,96 +104,189 @@ const ConsoleView = (function () {
   }
 
   // 受け取った分を出す。行の途中で終わった分は、続きが来てから出す (flush: 終了時で、残りも出す)
-  function append(root, text, flush) {
-    let buf = pendingTail + text;
-    pendingTail = "";
+  function append(tb, panel, text, flush) {
+    let buf = tb.tail + text;
+    tb.tail = "";
     if (!flush) {
       const nl = buf.lastIndexOf("\n");
-      if (nl < 0) { pendingTail = buf; return; }
-      pendingTail = buf.slice(nl + 1);
+      if (nl < 0) { tb.tail = buf; return; }
+      tb.tail = buf.slice(nl + 1);
       buf = buf.slice(0, nl + 1);
     }
     if (!buf) return;
-    const out = outEl(root);
+    const out = $(".consoleOut", panel);
     const atBottom = out.scrollTop + out.clientHeight >= out.scrollHeight - 20;
-    out.insertAdjacentHTML("beforeend", outHtml(buf));
+    out.insertAdjacentHTML("beforeend", outHtml(buf, tb.root));
     if (atBottom) out.scrollTop = out.scrollHeight;
   }
 
-  function setRunning(root, running, r) {
-    $("#consoleStopBtn", root).hidden = !running;
-    $("#consoleStartBtn", root).disabled = running;
+  function setRunning(panel, running, r) {
+    $(".consoleStopBtn", panel).hidden = !running;
+    $(".consoleStartBtn", panel).disabled = running;
     if (running) {
-      setStatus(root, t("console_running"));
+      setStatus(panel, t("console_running"));
     } else if (r) {
       const code = r.exit === null ? "?" : r.exit;
-      setStatus(root, t(code === 0 ? "console_exit_ok" : "console_exit", {code: String(code)}));
+      setStatus(panel, t(code === 0 ? "console_exit_ok" : "console_exit", {code: String(code)}));
     }
   }
 
-  // 出力を追いかける。実行中のあいだ 0.4 秒ごとに取りに来る (サーバーは出力を溜めるだけ)
-  function poll(root, mySeq) {
-    if (seq !== mySeq || !root.isConnected || !outEl(root) || !cur) return;
-    fetch("/api/console-output?" + new URLSearchParams({id: String(cur.id), offset: String(cur.offset)}))
-      .then(r => r.ok ? r.json() : r.text().then(x => { throw new Error(x || r.status); }))
-      .then(r => {
-        if (seq !== mySeq || !root.isConnected || !outEl(root)) return;
-        cur.offset = r.offset;
-        save();
-        if (r.text) append(root, r.text, !r.running);
-        setRunning(root, r.running, r);
-        if (r.running) timer = setTimeout(() => poll(root, mySeq), 400);
-      })
-      .catch(e => {
-        if (seq !== mySeq || !root.isConnected) return;
-        cur = null;
-        save();
-        setRunning(root, false, null);
-        setStatus(root, t("console_follow_error") + e.message);
-      });
+  function renderTabs() {
+    const bar = $("#consoleTabs", rootEl);
+    bar.innerHTML = tabs.map(tb =>
+      '<span class="console-tab' + (tb.key === activeKey ? " active" : "") + (tb.running ? " running" : "") +
+        '" data-key="' + tb.key + '">' +
+        '<span class="console-tab-label">' + esc(tabLabel(tb)) + "</span>" +
+        '<button type="button" class="console-tab-close" title="' + esc(t("console_close_tab")) + '">\u00d7</button>' +
+      "</span>"
+    ).join("") +
+      '<button type="button" class="sbtn console-tab-add" title="' + esc(t("console_new_tab")) + '">+</button>';
   }
 
-  function startPolling(root) {
-    clearTimeout(timer);
-    poll(root, ++seq);
+  // タブの入力・出力のまとまり。タブバーの切り替えで見せる隠すだけにして、出力やスクロール位置は保つ
+  function makePanel(tb) {
+    const div = document.createElement("div");
+    div.className = "console-panel";
+    div.dataset.key = tb.key;
+    div.hidden = tb.key !== activeKey;
+    div.innerHTML =
+      '<form class="console-form">' +
+      '<input type="text" class="consoleCmd" autocomplete="off" spellcheck="false" placeholder="' + esc(t("console_placeholder")) + '">' +
+      '<button type="submit" class="sbtn consoleStartBtn">' + esc(t("console_start")) + "</button>" +
+      '<button type="button" class="sbtn consoleStopBtn" hidden>' + esc(t("console_stop")) + "</button>" +
+      "</form>" +
+      '<div class="meta consoleStatus"></div>' +
+      '<pre class="console-out consoleOut"></pre>';
+    $(".consoleCmd", div).value = tb.cmd;
+    $("#consolePanels", rootEl).appendChild(div);
+    return div;
   }
 
-  // 表示を結び付ける。前回の実行 (実行中ならその続き、終わっていれば出力全体) を表示する
-  function bind(root) {
-    if (!cur) {
-      try { cur = JSON.parse(sessionStorage.getItem(JOB_KEY) || "null"); } catch (e) { cur = null; }
+  function activate(key) {
+    if (!byKey(key)) return;
+    activeKey = key;
+    tabs.forEach(tb => { const p = panelEl(tb.key); if (p) p.hidden = tb.key !== key; });
+    renderTabs();
+  }
+
+  function addTab() {
+    const tb = {key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, tail: ""};
+    tabs.push(tb);
+    makePanel(tb);
+    activate(tb.key);
+    save();
+    $(".consoleCmd", panelEl(tb.key)).focus();
+  }
+
+  function closeTab(key) {
+    const i = tabs.findIndex(tb => tb.key === key);
+    if (i < 0) return;
+    const tb = tabs[i];
+    if (tb.id) postJson("/api/console-stop", {id: tb.id}).catch(() => {});  // 実行中なら止めてから消す
+    const panel = panelEl(key);
+    if (panel) panel.remove();
+    tabs.splice(i, 1);
+    if (!tabs.length) {  // 全部消したら空のタブを 1 枚残す
+      addTab();
+      return;
     }
-    pendingTail = "";
-    if (cur) {
-      cur.offset = 0;  // 開き直したら、前回の出力を先頭から出す (実行中でも重複は出ない)
+    if (activeKey === key) activate(tabs[Math.max(0, i - 1)].key);
+    else renderTabs();
+    save();
+  }
+
+  function run(key) {
+    const tb = byKey(key), panel = panelEl(key);
+    if (!tb || !panel || tb.running) return;
+    const text = $(".consoleCmd", panel).value.trim();
+    if (!text) return;
+    postJson("/api/console-run", {cmd: text}).then(r => {
+      tb.cmd = text;
+      tb.id = r.id;
+      tb.offset = 0;
+      tb.root = r.root;
+      tb.running = true;
+      tb.tail = "";
       save();
-    }
-    const form = $("#consoleForm", root), cmd = $("#consoleCmd", root);
-    form.addEventListener("submit", ev => {
-      ev.preventDefault();
-      if ($("#consoleStartBtn", root).disabled) return;
-      const text = cmd.value.trim();
-      if (!text) return;
-      postJson("/api/console-run", {cmd: text}).then(r => {
-        cur = {id: r.id, offset: 0, root: r.root};
-        save();
-        pendingTail = "";
-        outEl(root).innerHTML = "";
-        startPolling(root);
-      }).catch(e => setStatus(root, t("console_start_error") + e.message));
+      renderTabs();
+      $(".consoleOut", panel).innerHTML = "";
+      setRunning(panel, true, null);
+      startPolling();
+    }).catch(e => setStatus(panel, t("console_start_error") + e.message));
+  }
+
+  // 実行中のタブの出力を追いかける。実行中のあいだ 0.4 秒ごとに取りに来る (サーバーは出力を溜めるだけ)。
+  // 見えていないタブも同じ間隔で取りに来るので、タブを切り替えても出力は流れ続ける
+  function pollOnce(mySeq) {
+    if (seq !== mySeq || !rootEl || !rootEl.isConnected) return;
+    const jobs = tabs.filter(tb => tb.id);
+    if (!jobs.length) return;
+    let left = jobs.length;
+    const next = () => {
+      if (--left > 0) return;
+      if (seq === mySeq && tabs.some(tb => tb.running)) timer = setTimeout(() => pollOnce(mySeq), 400);
+    };
+    jobs.forEach(tb => {
+      fetch("/api/console-output?" + new URLSearchParams({id: String(tb.id), offset: String(tb.offset)}))
+        .then(r => r.ok ? r.json() : r.text().then(x => { throw new Error(x || r.status); }))
+        .then(r => {
+          if (seq !== mySeq) return;
+          tb.offset = r.offset;
+          const panel = panelEl(tb.key);
+          if (panel) {
+            if (r.text) append(tb, panel, r.text, !r.running);
+            setRunning(panel, r.running, r);
+          }
+          if (tb.running !== r.running) { tb.running = r.running; renderTabs(); }
+          next();
+        })
+        .catch(e => {
+          if (seq !== mySeq) return;
+          tb.id = null;
+          if (tb.running) { tb.running = false; renderTabs(); }
+          save();
+          const panel = panelEl(tb.key);
+          if (panel) { setRunning(panel, false, null); setStatus(panel, t("console_follow_error") + e.message); }
+          next();
+        });
     });
-    $("#consoleStopBtn", root).addEventListener("click", () => {
-      if (!cur) return;
-      postJson("/api/console-stop", {id: cur.id}).catch(() => {});
+  }
+
+  function startPolling() {
+    clearTimeout(timer);
+    pollOnce(++seq);
+  }
+
+  // 表示を結び付ける。前回のタブを復元し、実行中ならその続き、終わっていれば出力全体を出す
+  function bind(root) {
+    rootEl = root;
+    const bar = $("#consoleTabs", root), panels = $("#consolePanels", root);
+    bar.innerHTML = "";
+    panels.innerHTML = "";
+    tabs = (load() || [{}]).map(x => ({
+      key: ++uid, cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
+      offset: 0, running: false, tail: "",
+    }));
+    activeKey = tabs[tabs.length - 1].key;
+    save();  // 開き直したら前回の出力を先頭から出し直す (実行中でも重複は出ない)
+    tabs.forEach(makePanel);
+    renderTabs();
+    root.addEventListener("submit", ev => {
+      const form = ev.target.closest("form.console-form");
+      if (!form || !root.contains(form)) return;
+      ev.preventDefault();
+      run(Number(form.closest(".console-panel").dataset.key));
     });
     root.addEventListener("click", ev => {
-      const a = ev.target.closest("a.console-file");
-      if (!a || !root.contains(a)) return;
-      ev.preventDefault();
-      const url = fileUrl(a.dataset.path, a.dataset.line);
-      if (url) location.href = url;
+      const tab = ev.target.closest(".console-tab");
+      if (tab && root.contains(tab)) {
+        if (ev.target.closest(".console-tab-close")) closeTab(Number(tab.dataset.key));
+        else activate(Number(tab.dataset.key));
+        return;
+      }
+      if (ev.target.closest(".console-tab-add")) addTab();
     });
-    if (cur) startPolling(root);  // 古いジョブは掃除済みかもしれない。そのときはエラーを出して止まる
+    if (tabs.some(tb => tb.id)) startPolling();  // 古いジョブは掃除済みかもしれない。そのときはエラーを出して止まる
   }
 
   return {html: html, bind: bind};

@@ -245,7 +245,9 @@ fileGraphLogBtn.onclick = () => {
   const rev = logHash();
   if (rev && currentFile) location.href = "/?file_log_hash=" + encodeURIComponent(rev) + "&file_log_path=" + encodeURIComponent(currentFile);
 };
+let otherListSeq = 0;  // その他メニューの一覧 (コマンド実行など) の表示代。起動時のディレクトリ描画が上書きしないように使う
 function restoreFromUrl(first) {  // URL の path / file / view の状態を画面に反映する
+  const otherSeq = otherListSeq;  // ツリーの読み込みのあいだにその他の一覧が出たら、起動時のディレクトリ描画は捨てる
   const p = new URLSearchParams(location.search), dir = p.get("path") || "", file = p.get("file") || "";
   const view = file ? (p.get("view") || (p.get("edit") === "1" ? "edit" : "")) : "";
   if (!first && editing && (file !== currentFile || view !== "edit")) {  // 編集中に戻る/進む: 破棄しないなら編集画面にとどまる
@@ -261,6 +263,7 @@ function restoreFromUrl(first) {  // URL の path / file / view の状態を画�
   // WIP ではツリーの読み込みで HEAD が分かってから開く (ログ / blame ボタンの表示に使う)
   return tree.then(() => {
     if (!file) {
+      if (otherListSeq !== otherSeq) return;  // 読み込み中にその他の一覧 (コマンド実行など) が出た。そちらを優先する
       if (currentFile) clearFile();
       const v = p.get("view");  // ファイルを開かない view=log は、ディレクトリのログ。view=clog は、通常のコミットログ
       if (v === "log") showDirLog(); else if (v === "clog") showDirLog(true); else showDir();
@@ -351,7 +354,6 @@ function beginOtherListView() {
   return true;
 }
 
-let otherListSeq = 0;
 function showOtherList(kind, titleKey, helpKey, apiPath, params, opts) {
   opts = opts || {};
   if (!beginOtherListView()) return;

@@ -5,6 +5,55 @@
   gap: 8px;
   min-height: 0;
 }
+.console-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.console-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  padding: 3px 6px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.08);
+  cursor: pointer;
+}
+.console-tab.active {
+  background: rgba(127, 127, 127, 0.22);
+  font-weight: bold;
+}
+.console-tab.running::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5a52c;
+}
+.console-tab-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.console-tab-close {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+.console-tab-add {
+  padding: 2px 8px;
+}
 .console-form {
   display: flex;
   gap: 6px;

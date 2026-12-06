@@ -1084,7 +1084,7 @@
   "console_run": "Run command",
   "tip_console_run": "Type a command and run it in the background. Click a \"path:line\" in the output to jump to that line in the file view",
   "console_run_title": "Run command",
-  "console_help": "Type a command and run it; it runs in the background and its output streams in. \"path:line\" in the output is clickable and jumps to that line in the file view (e.g. make errors). Reopening shows the output of the last run.",
+  "console_help": "Type a command and run it; it runs in the background and its output streams in. \"path:line\" in the output is clickable and jumps to that line in the file view (e.g. make errors). Each tab runs its own command; reopening shows the last output of each tab.",
   "console_placeholder": "command (e.g. make)",
   "console_start": "Run",
   "console_stop": "Stop",
@@ -1094,5 +1094,7 @@
   "console_start_error": "could not start: ",
   "console_follow_error": "could not read output: ",
   "console_no_job": "the result of that run is gone (old runs are discarded)",
-  "console_start_failed": "could not start the command: {error}"
+  "console_start_failed": "could not start the command: {error}",
+  "console_new_tab": "New tab",
+  "console_close_tab": "Close this tab (stops it if running)"
 }
