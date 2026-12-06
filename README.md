@@ -81,7 +81,7 @@ Histories containing merge commits may not be supported by some rebase actions, 
 ### Submodules
 In the file view, a submodule is shown with 🔗 and a **submodule** badge, apart from files (trying to open it as a file says "This is a submodule"). Clicking it opens the submodule's file view in another process: at the recorded commit when viewing a commit, or its working tree when viewing the working tree. If the submodule is not initialized or does not have the recorded commit, it is not opened and the reason is shown (fetch it with the update / fetch below).
 
-In **Other → Submodule list**, click an initialized submodule to open it in another process (another server): a new tab in the browser, or a new window in pywebview. The server state is per process, so a submodule is not opened in the same process. Two processes cannot listen on the same port, so the new server picks a free port automatically (the original `--port` is not inherited). Options such as `--read-only` and `--lang` are inherited. Opening the same submodule again reuses the server that is already running. The opened server runs independently, so stop it with **Other → Quit** in its page when you no longer need it (when started from a terminal, Ctrl+C also stops them together). Uninitialized submodules cannot be opened (fetch them with the update below).
+In **Other → Submodule list**, click an initialized submodule to open it in another process (another server): a new tab in the browser, or a new window in pywebview. The server state is per process, so a submodule is not opened in the same process. Two processes cannot listen on the same port, so the new server picks a free port automatically (the original `--port` is not inherited). Options such as `--read-only`, `--lang`, and `--pam` are inherited. Opening the same submodule again reuses the server that is already running. The opened server runs independently, so stop it with **Other → Quit** in its page when you no longer need it (when started from a terminal, Ctrl+C also stops them together). Uninitialized submodules cannot be opened (fetch them with the update below).
 
 When writing is enabled, check submodules in the list to update them. **Update selected** updates them to the commit recorded in this repository (`git submodule update --init`; uninitialized ones are fetched). **Update selected to remote latest** updates them to the remote's latest (`--remote`; it shows up as a change in this repository, so commit it if you want to record it). They run one at a time; a failure does not stop the rest and is shown above the list. Uncommitted edits inside a submodule are never overwritten. A submodule's contents are a separate repository, so **Undo** does not cover update and fetch.
 
@@ -144,13 +144,14 @@ These buttons work only with `--desktop` on a loopback address with writing enab
 | `--read-only` | Disable write operations |
 | `--no-undo` | Do not record operations (disables undo/redo); makes write operations fastest in repositories with a very large number of tracked files |
 | `--lan` | Allow LAN access and write operations |
+| `--pam` | Require OS account authentication on HTTP access (Linux/Unix: PAM, Windows: LogonUser; HTTP Basic; verified on every request) |
 | `--desktop` | For use from a screen on the same PC such as pywebview (shows external editor / diff tool buttons) |
 | `--config FILE` | Config file for the external apps (default: `git_graph_server.json` next to the script) |
 | `--dot` | Print the dot source the server draws first (clustered when the graph is large) and exit |
 
 ## Safety
 
-Write operations are enabled only from localhost by default. `--lan` and `--allow-write` accept unauthenticated requests, so use them only on a trusted network.
+Write operations are enabled only from localhost by default. `--lan` and `--allow-write` accept unauthenticated requests by default, so use them only on a trusted network. With `--pam`, the browser asks for an OS username and password via HTTP Basic, and each request is checked with PAM (or LogonUser on Windows).
 
 Operations such as reset, checkout, and dropping a stash may cause data loss. Back up important repositories and review each operation before running it. Undo does not restore untracked files, the staging area, or changes on a remote.
 
