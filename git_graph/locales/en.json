@@ -1106,5 +1106,6 @@
   "cli_help_pam": "require OS account authentication on HTTP access (Linux/Unix: PAM, Windows: LogonUser; HTTP Basic; verified every request)",
   "cli_pam_http_on": "  HTTP Basic authentication: enabled (OS account via PAM or LogonUser; verified every request)",
   "http_auth_required": "Authentication required",
-  "pam_unavailable": "OS authentication (--pam) is not available in this environment"
+  "pam_unavailable": "OS authentication (--pam) is not available in this environment",
+  "http_auth_rate_limited": "Too many failed authentication attempts; wait a moment and try again"
 }

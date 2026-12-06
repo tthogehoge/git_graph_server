@@ -1106,5 +1106,6 @@
   "cli_help_pam": "HTTP アクセス時に OS アカウント認証を要求する (Linux/Unix: PAM、Windows: LogonUser。Basic 認証。毎回検証)",
   "cli_pam_http_on": "  HTTP Basic 認証: 有効 (OS アカウント / PAM または LogonUser。リクエストごとに検証)",
   "http_auth_required": "認証が必要です",
-  "pam_unavailable": "この環境では OS 認証 (--pam) を使えません"
+  "pam_unavailable": "この環境では OS 認証 (--pam) を使えません",
+  "http_auth_rate_limited": "認証の失敗が続いたため、しばらく待ってから再度入力してください"
 }

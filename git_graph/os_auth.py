@@ -1,7 +1,8 @@
 """OS アカウント認証 (--pam)。HTTP Basic のユーザー名/パスワードを検証する。
 
 Linux/Unix は PAM、Windows は LogonUser。追加パッケージ不要 (ctypes のみ)。
-キャッシュは持たず、リクエストごとに OS へ問い合わせる。
+キャッシュは持たない。失敗が続くとクールダウンし、OS への問い合わせを止める
+(Windows のアカウントロック等を避けるため)。
 """
 from __future__ import annotations
 
@@ -9,10 +10,68 @@ import base64
 import ctypes
 import ctypes.util
 import os
+import threading
+import time
 
 
 class AuthError(Exception):
     """認証まわりの環境エラー。メッセージは i18n キー。"""
+
+
+# 同じユーザーで MAX_FAILS 回失敗すると COOLDOWN_SEC のあいだ OS に問い合わせない。
+_MAX_FAILS = 5
+_COOLDOWN_SEC = 60
+_fail_lock = threading.Lock()
+# username.lower() -> {"fails": [monotonic, ...], "blocked_until": monotonic}
+_fail_state = {}
+
+
+def _prune_fails(fails, now):
+    window = max(_COOLDOWN_SEC, 120)
+    return [t for t in fails if now - t < window]
+
+
+def _is_rate_limited(username: str) -> bool:
+    key = (username or "").lower()
+    if not key:
+        return False
+    now = time.monotonic()
+    with _fail_lock:
+        st = _fail_state.get(key)
+        if not st:
+            return False
+        if st.get("blocked_until", 0) > now:
+            return True
+        st["fails"] = _prune_fails(st.get("fails") or [], now)
+        if st.get("blocked_until", 0) and st["blocked_until"] <= now:
+            st["blocked_until"] = 0
+            st["fails"] = []
+        if not st["fails"] and not st.get("blocked_until"):
+            _fail_state.pop(key, None)
+            return False
+        return False
+
+
+def _record_failure(username: str) -> None:
+    key = (username or "").lower()
+    if not key:
+        return
+    now = time.monotonic()
+    with _fail_lock:
+        st = _fail_state.setdefault(key, {"fails": [], "blocked_until": 0})
+        st["fails"] = _prune_fails(st.get("fails") or [], now)
+        st["fails"].append(now)
+        if len(st["fails"]) >= _MAX_FAILS:
+            st["blocked_until"] = now + _COOLDOWN_SEC
+            st["fails"] = []
+
+
+def _clear_failures(username: str) -> None:
+    key = (username or "").lower()
+    if not key:
+        return
+    with _fail_lock:
+        _fail_state.pop(key, None)
 
 
 def _authenticate_windows(username: str, password: str) -> bool:
@@ -136,12 +195,25 @@ def _authenticate_pam(username: str, password: str, service: str = "login") -> b
 
 
 def authenticate(username: str, password: str) -> bool:
-    """OS にユーザー名とパスワードを問い合わせる。未対応環境は AuthError。"""
+    """OS にユーザー名とパスワードを問い合わせる。未対応環境は AuthError。
+
+    連続失敗時は AuthError(\"pam_rate_limited\") を送出し、OS には問い合わせない。
+    """
     if not username:
         return False
+    if _is_rate_limited(username):
+        raise AuthError("pam_rate_limited")
     if os.name == "nt":
-        return _authenticate_windows(username, password)
-    return _authenticate_pam(username, password)
+        ok = _authenticate_windows(username, password)
+    else:
+        ok = _authenticate_pam(username, password)
+    if ok:
+        _clear_failures(username)
+        return True
+    _record_failure(username)
+    if _is_rate_limited(username):
+        raise AuthError("pam_rate_limited")
+    return False
 
 
 def parse_basic_auth(header_value: str):
@@ -159,4 +231,4 @@ def parse_basic_auth(header_value: str):
     return user, password
 
 
-__all__ = ["AuthError", "authenticate", "parse_basic_auth"]
+__all__ = ["AuthError", "authenticate", "parse_basic_auth", "_MAX_FAILS", "_COOLDOWN_SEC"]

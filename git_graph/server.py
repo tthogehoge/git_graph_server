@@ -142,10 +142,12 @@ class Handler(BaseHTTPRequestHandler):
         except ConnectionError:  # ページ遷移などでクライアントが先に接続を切った (応答の書き込みに失敗するだけなので無視する)
             self.close_connection = True
 
-    def _send_unauthorized(self):
-        body = tr("http_auth_required").encode("utf-8")
+    def _send_unauthorized(self, message_key="http_auth_required", *, retry_after=None):
+        body = tr(message_key).encode("utf-8")
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="git_graph"')
+        if retry_after is not None:
+            self.send_header("Retry-After", str(int(retry_after)))
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -162,8 +164,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if authenticate(user, password):
                     return True
-            except AuthError:
-                pass
+            except AuthError as e:
+                if str(e) == "pam_rate_limited":
+                    # 連続失敗: OS には聞かず 401。Windows のアカウントロックを抑える
+                    from . import os_auth as _os_auth
+                    self._send_unauthorized("http_auth_rate_limited", retry_after=_os_auth._COOLDOWN_SEC)
+                    return False
         self._send_unauthorized()
         return False
 
