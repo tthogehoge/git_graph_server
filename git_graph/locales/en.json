@@ -1102,5 +1102,9 @@
   "console_main": "Main",
   "tip_console_main": "Set this command as the main one; it runs from the run button in the menubar",
   "tip_console_main_unset": "Unset the main command",
-  "console_prefs_error": "could not save the preferences: "
+  "console_prefs_error": "could not save the preferences: ",
+  "cli_help_pam": "require OS account authentication on HTTP access (Linux/Unix: PAM, Windows: LogonUser; HTTP Basic; verified every request)",
+  "cli_pam_http_on": "  HTTP Basic authentication: enabled (OS account via PAM or LogonUser; verified every request)",
+  "http_auth_required": "Authentication required",
+  "pam_unavailable": "OS authentication (--pam) is not available in this environment"
 }

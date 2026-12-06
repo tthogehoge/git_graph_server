@@ -1102,5 +1102,9 @@
   "console_main": "メイン",
   "tip_console_main": "このコマンドをメインに設定します。メニューバーの実行ボタンで動きます",
   "tip_console_main_unset": "メインのコマンドを解除します",
-  "console_prefs_error": "設定を保存できませんでした: "
+  "console_prefs_error": "設定を保存できませんでした: ",
+  "cli_help_pam": "HTTP アクセス時に OS アカウント認証を要求する (Linux/Unix: PAM、Windows: LogonUser。Basic 認証。毎回検証)",
+  "cli_pam_http_on": "  HTTP Basic 認証: 有効 (OS アカウント / PAM または LogonUser。リクエストごとに検証)",
+  "http_auth_required": "認証が必要です",
+  "pam_unavailable": "この環境では OS 認証 (--pam) を使えません"
 }

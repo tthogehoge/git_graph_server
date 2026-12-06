@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import app_state as state
 from .gitrun import git, is_loopback, resolve_commit
 from .winproc import hide_console_windows
+from .os_auth import AuthError, authenticate, parse_basic_auth
 # 次の import のうち、api_* などは名前を直接使わない。各モジュールの @route 登録を実行させるための import なので、
 # 未使用の警告 (F401) を抑止している。
 from .graph import CLUSTER_MIN_NODES, DEFAULT_MERGE_MAX_NODES, build_graph, dot_text_for_cli, graph_payload, warm_graph  # noqa: F401
@@ -140,6 +141,31 @@ class Handler(BaseHTTPRequestHandler):
             super().handle_one_request()
         except ConnectionError:  # ページ遷移などでクライアントが先に接続を切った (応答の書き込みに失敗するだけなので無視する)
             self.close_connection = True
+
+    def _send_unauthorized(self):
+        body = tr("http_auth_required").encode("utf-8")
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="git_graph"')
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _check_http_auth(self):
+        """--pam 時は HTTP Basic を OS アカウント (PAM / LogonUser) で毎回検証する。通過なら True。"""
+        if not getattr(state.OPTS, "pam", False):
+            return True
+        parsed = parse_basic_auth(self.headers.get("Authorization") or "")
+        if parsed:
+            user, password = parsed
+            try:
+                if authenticate(user, password):
+                    return True
+            except AuthError:
+                pass
+        self._send_unauthorized()
+        return False
 
     def _send(self, code, ctype, body):
         data = body.encode("utf-8")
@@ -290,6 +316,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_GET(self):
+        if not self._check_http_auth():
+            return
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
@@ -389,6 +417,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Forbidden(tr("host_invalid"))
 
     def do_POST(self):
+        if not self._check_http_auth():
+            return
         try:
             path = urlparse(self.path).path
             handler = POST_ROUTES.get(path)
@@ -468,6 +498,7 @@ def main():
     ap.add_argument("--allow-write", action="store_true", help=tr("cli_help_allow_write"))
     ap.add_argument("--no-undo", action="store_true", help=tr("cli_help_no_undo"))
     ap.add_argument("--lan", action="store_true", help=tr("cli_help_lan"))
+    ap.add_argument("--pam", action="store_true", help=tr("cli_help_pam"))
     ap.add_argument("--lang", choices=sorted(TRANSLATIONS), help=tr("cli_help_lang"))
     ap.add_argument("--desktop", action="store_true", help=tr("cli_help_desktop"))
     ap.add_argument("--config", metavar="FILE", help=tr("cli_help_config"))
@@ -532,8 +563,12 @@ def main():
     print(tr("cli_serving", url=url, state=tr("cli_state_on" if state.WRITABLE else "cli_state_off")))
     if state.OPTS.host == "0.0.0.0":
         print(tr("cli_listening", port=state.OPTS.port))
-        if state.WRITABLE:
+        if state.OPTS.pam:
+            print(tr("cli_pam_http_on"))
+        elif state.WRITABLE:
             print(tr("cli_lan_warning"))
+    elif state.OPTS.pam:
+        print(tr("cli_pam_http_on"))
     if not state.NEED_REPO:
         warm_graph()  # 最初の画面 (WIP の差分) を見ている裏で、グラフを作っておく
     if state.OPTS.open:

@@ -24,7 +24,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / "git_graph_server.py"
 READY_TIMEOUT = 20      # 子のサーバーが待ち受けを始めるまで待つ秒数
 EARLY_EXIT_WAIT = 1.5   # ウィンドウを開く方式の子が、すぐ異常終了していないかを見る秒数
 FLAG_OPTIONS = ("no_remotes", "no_tags", "include_tips", "full_layout", "no_count", "no_wip",
-                "read_only", "allow_write", "no_undo", "desktop")
+                "read_only", "allow_write", "no_undo", "desktop", "pam")
 FILES_HASH_RE = re.compile(r"[0-9a-f]{4,64}")
 _CHILDREN = {}  # submodule のパス -> (Popen, ポート)。同じ submodule をもう一度開くときに使い回す
 
