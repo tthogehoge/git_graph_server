@@ -444,6 +444,7 @@ def render_diff_page(q):
     scripts += script_tag("diff/diff_keyboard.js")
     return f"""<!DOCTYPE html>
 <html lang="{state.UI_LANG}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(state.PROJECT_NAME)} - {html.escape(path)} @ {ref}</title>
 {FAVICON_LINK}
 <link rel="stylesheet" href="/static/diff/diff.css">

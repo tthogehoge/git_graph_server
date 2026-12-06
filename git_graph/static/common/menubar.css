@@ -125,3 +125,60 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
 .msglog-row.success .msglog-mark { color: #1a7f37; }
 .msglog-row.error .msglog-mark, .msglog-row.error .msglog-msg { color: #cf222e; }
 .status-toast-close { flex: none; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 2px; }
+
+/* スマホ・狭い画面: 左右ペインを縦積みにして操作しやすくする */
+@media (max-width: 700px) {
+  #panes {
+    flex-direction: column;
+  }
+  #sideSplitter {
+    display: none !important;
+  }
+  /* ファイル画面の左ツリー / グラフ画面の左サイド */
+  #tree, #side {
+    width: 100% !important;
+    max-width: 100%;
+    max-height: 38vh;
+    border-right: none;
+    border-bottom: 1px solid #ccc;
+    flex: 0 0 auto;
+  }
+  #main {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+  /* タッチしやすいようにボタン余白を少し広げる */
+  .file-actions button,
+  .sbtn,
+  .abtn {
+    padding: 8px 12px;
+    min-height: 36px;
+  }
+  .entry {
+    padding: 8px 6px;
+  }
+  /* メニューバーのドロップダウンが画面からはみ出しにくいように */
+  .dropdown {
+    max-width: calc(100vw - 16px);
+  }
+}
+
+/* グラフ画面: 狭い画面では詳細パネルを下に積む */
+@media (max-width: 700px) {
+  #graphWrap {
+    flex: 1 1 50%;
+    min-height: 200px;
+  }
+  #splitter {
+    display: none !important;
+  }
+  #panel {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-height: 45vh;
+    min-width: 0 !important;
+    border-left: none;
+    border-top: 1px solid #ccc;
+  }
+}
