@@ -38,6 +38,7 @@
   #sidePaneBtn[aria-pressed="true"]:hover { background: #b4c7f2; }
   #sidePaneBtn:disabled { background: #ddd; }
   body.side-collapsed #sidePaneBtn .side-fill { display: none; }
+  #sidePaneBtn .side-burger-icon { display: none; }
   .menubar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; order: 0; min-width: 0; }  /* 幅が狭いときは折り返して、右ペインにはみ出さない */
   .menubar-group { display: flex; align-items: center; gap: 2px; }
   .menubar-spacer { flex: 0 0 8px; order: 1; }  /* 全幅のメニューバーなので、メニューは左に寄せて並べる */
@@ -128,27 +129,57 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
 .msglog-row.error .msglog-mark, .msglog-row.error .msglog-msg { color: #cf222e; }
 .status-toast-close { flex: none; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 2px; }
 
-/* スマホ・狭い画面: 左右ペインを縦積みにして操作しやすくする */
+/* スマホ・狭い画面: 左ペインはハンバーガーで開くオーバーレイ。本文は全幅 */
 @media (max-width: 700px) {
-  #panes {
-    flex-direction: column;
-  }
   #sideSplitter {
     display: none !important;
   }
-  /* ファイル画面の左ツリー / グラフ画面の左サイド */
-  #tree, #side {
-    width: 100% !important;
-    max-width: 100%;
-    max-height: 38vh;
-    border-right: none;
-    border-bottom: 1px solid #ccc;
-    flex: 0 0 auto;
-  }
   #main {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
     padding: 10px 12px;
+  }
+  /* 左ペイン: 閉じているときは非表示 (body.side-collapsed)。開いているときは手前にスライド */
+  #tree, #side {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(86vw, 320px) !important;
+    max-width: min(86vw, 320px);
+    max-height: none;
+    z-index: 450;
+    border-right: 1px solid #ccc;
+    border-bottom: none;
+    box-shadow: 2px 0 16px rgba(0, 0, 0, 0.18);
+    background: #fafafa;
+  }
+  body.side-collapsed #tree,
+  body.side-collapsed #side {
+    display: none;
+  }
+  /* 開いているときの背景。クリックで閉じる (pane_resize.js) */
+  #sideBackdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 440;
+    background: rgba(0, 0, 0, 0.35);
+    border: 0;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  body:not(.side-collapsed) #sideBackdrop {
+    display: block;
+  }
+  /* メニューバーのボタンはハンバーガー表示 */
+  #sidePaneBtn .side-pane-icon { display: none; }
+  #sidePaneBtn .side-burger-icon { display: block; }
+  #sidePaneBtn {
+    min-width: 40px;
+    min-height: 40px;
   }
   /* タッチしやすいようにボタン余白を少し広げる */
   .file-actions button,
