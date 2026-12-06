@@ -295,7 +295,10 @@ window.onpopstate = ev => {
   const restoreSeq = ++repoSearchRestoreSeq;
   ++otherListSeq;
   const search = ev.state && ev.state.repoSearch;
-  if (!search) return restoreFromUrl(false);
+  if (!search) {
+    if (ev.state && ev.state.consoleRun) { window.showOtherConsole(); return; }  // 戻る / 進むでコマンド実行画面へ
+    return restoreFromUrl(false);
+  }
   const show = () => {
     if (restoreSeq === repoSearchRestoreSeq && history.state && history.state.repoSearch) showRepoSearch(search);
   };
@@ -329,8 +332,14 @@ if (hash) changesEl.innerHTML = loadingHtml();
 if (hash) applySideMode();
 if (!hash) showError(new Error(t("commit_required"))); else {
   loadCommitChanges();
+  // 起動時に state が置き換えられる前に控える (戻るでコマンド実行画面に戻ったときの復元用)
+  const bootConsoleRun = !!(history.state && history.state.consoleRun);
   Promise.resolve(restoreFromUrl(true)).then(() => {
     if (new URLSearchParams(location.search).get("repo_search") === "1") window.showRepoSearch(null, true);
+    if (bootConsoleRun) {
+      window.showOtherConsole({noHistory: true});
+      history.replaceState(Object.assign({}, history.state, {consoleRun: true}), "", location.href);
+    }
   });
 }
 
@@ -504,9 +513,15 @@ window.showOtherMessageLog = function () {
 };
 
 // ---- コマンド実行 (その他メニュー)。入力したコマンドをバックグラウンドで動かし、出力の「パス:行」から飛べる (common/console_view.js。グラフと共通) ----
-window.showOtherConsole = function () {
+window.showOtherConsole = function (opts) {
   if (!beginOtherListView()) return;
   ++otherListSeq;
+  if (!opts || !opts.noHistory) {
+    // 履歴に目印を残して、戻る / 進むや、出力のリンクから飛んで戻ってきたときもこの画面に戻れるようにする
+    const st = Object.assign({}, history.state, {path: current, consoleRun: true});
+    if (history.state && history.state.consoleRun) history.replaceState(st, "", location.href);
+    else history.pushState(st, "", location.href);
+  }
   title.textContent = t("console_run_title");
   setDocumentTitle(t("console_run_title"));
   content.className = "";
