@@ -1080,5 +1080,19 @@
   "tip_files_delete": "Delete the selected files and folders. Tracked files use git rm (undoable); untracked files are removed from disk. Folders are deleted entirely, including untracked files in them",
   "files_delete_title": "Delete ({n})",
   "files_delete_hint": "Tracked files are removed with git rm (undoable). Folders are deleted entirely, including untracked files in them. Untracked files are deleted from disk and cannot be restored.",
-  "tip_files_diff": "Show the diff between the two selected files"
+  "tip_files_diff": "Show the diff between the two selected files",
+  "console_run": "Run command",
+  "tip_console_run": "Type a command and run it in the background. Click a \"path:line\" in the output to jump to that line in the file view",
+  "console_run_title": "Run command",
+  "console_help": "Type a command and run it; it runs in the background and its output streams in. \"path:line\" in the output is clickable and jumps to that line in the file view (e.g. make errors). Reopening shows the output of the last run.",
+  "console_placeholder": "command (e.g. make)",
+  "console_start": "Run",
+  "console_stop": "Stop",
+  "console_running": "running…",
+  "console_exit_ok": "finished (exit code 0)",
+  "console_exit": "finished (exit code {code})",
+  "console_start_error": "could not start: ",
+  "console_follow_error": "could not read output: ",
+  "console_no_job": "the result of that run is gone (old runs are discarded)",
+  "console_start_failed": "could not start the command: {error}"
 }

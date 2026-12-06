@@ -553,6 +553,16 @@ function showMessageLog() {  // その他 → メッセージ一覧 (トース�
   listView.dataset.src = "";
 }
 
+function showConsoleRun() {  // その他 → コマンド実行 (バックグラウンドで動かして、出力の「パス:行」から飛べる。common/console_view.js)
+  closeMenus();
+  listView.innerHTML = "<h2>" + esc(t("console_run_title")) + "</h2>" +
+    '<div class="meta">' + esc(t("console_help")) + "</div>" + ConsoleView.html();
+  setDocumentTitleFromHtml(esc(t("console_run_title")));
+  showView("list");
+  listView.dataset.src = "";
+  ConsoleView.bind(listView);
+}
+
 function showOpHistory() {
   closeMenus();
   api("/api/undo-history", {}).then(h => {

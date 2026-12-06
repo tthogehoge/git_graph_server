@@ -501,6 +501,18 @@ window.showOtherMessageLog = function () {
   document.getElementById("main").scrollTop = 0;
 };
 
+// ---- コマンド実行 (その他メニュー)。入力したコマンドをバックグラウンドで動かし、出力の「パス:行」から飛べる (common/console_view.js。グラフと共通) ----
+window.showOtherConsole = function () {
+  if (!beginOtherListView()) return;
+  ++otherListSeq;
+  title.textContent = t("console_run_title");
+  setDocumentTitle(t("console_run_title"));
+  content.className = "";
+  content.innerHTML = '<div class="meta">' + esc(t("console_help")) + "</div>" + ConsoleView.html();
+  document.getElementById("main").scrollTop = 0;
+  ConsoleView.bind(content);
+};
+
 // ---- submodule 一覧 (その他メニュー)。行 HTML・バー・認証は OtherLists 共通 ----
 function filesSubmoduleAuthDeps() {
   return {

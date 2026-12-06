@@ -1080,5 +1080,19 @@
   "tip_files_delete": "選択したファイル・フォルダを削除します。追跡中は git rm (元に戻せます)、未追跡はディスクから削除します。フォルダは、中の未追跡のものも含めて、フォルダごと削除します",
   "files_delete_title": "削除 ({n} 件)",
   "files_delete_hint": "追跡中のファイルは git rm します (元に戻せます)。フォルダは、中の未追跡のものも含めて、フォルダごと削除します。未追跡のものはディスクから削除され、元に戻せません。",
-  "tip_files_diff": "選択した 2 つのファイルの差分を表示します"
+  "tip_files_diff": "選択した 2 つのファイルの差分を表示します",
+  "console_run": "コマンド実行",
+  "tip_console_run": "コマンドを入力してバックグラウンドで実行する。出力の「パス:行」をクリックすると、ファイル表示のその行へ飛べる",
+  "console_run_title": "コマンド実行",
+  "console_help": "コマンドを入力して実行すると、バックグラウンドで動いて出力を流します。出力の「パス:行番号」はクリックできて、ファイル表示のその行へ飛べます (make のエラー行など)。再び開くと前回の実行の出力を出します。",
+  "console_placeholder": "コマンド (例: make)",
+  "console_start": "実行",
+  "console_stop": "停止",
+  "console_running": "実行中…",
+  "console_exit_ok": "終了 (コード 0)",
+  "console_exit": "終了 (コード {code})",
+  "console_start_error": "開始できません: ",
+  "console_follow_error": "出力を読めません: ",
+  "console_no_job": "その実行の結果はもうありません (古いものから消えます)",
+  "console_start_failed": "コマンドを起動できませんでした: {error}"
 }

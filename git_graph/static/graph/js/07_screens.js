@@ -236,6 +236,7 @@ document.getElementById("compareToolbar").addEventListener("click", ev => {  // 
   if (ev.target.closest("#reflogBtn")) { showReflog(""); return; }
   if (ev.target.closest("#opHistoryBtn")) { showOpHistory(); return; }
   if (ev.target.closest("#messageLogBtn")) { showMessageLog(); return; }
+  if (ev.target.closest("#consoleRunBtn")) { showConsoleRun(); return; }
   if (ev.target.closest("#saveWorktreePrefsBtn")) {
     setOtherMenu(false);
     if (!window.WorktreePrefs || typeof WorktreePrefs.save !== "function") {

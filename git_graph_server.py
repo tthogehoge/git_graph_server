@@ -16,6 +16,7 @@ from git_graph.graph import *
 from git_graph.wip import *
 from git_graph.files import *
 from git_graph.history import *
+from git_graph.console import *
 from git_graph.pages import *
 from git_graph.refops import *
 from git_graph.rebase import *

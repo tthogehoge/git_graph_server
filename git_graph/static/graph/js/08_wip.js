@@ -69,6 +69,7 @@ PatchOps.bind({
 function updatePatchMenu() {
   document.getElementById("wipPatchCreateBtn").disabled = !WIP_ENABLED;
   document.getElementById("wipPatchApplyBtn").disabled = document.getElementById("wipPatchAmBtn").disabled = !DATA.writable || !WIP_ENABLED;
+  document.getElementById("consoleRunBtn").disabled = !DATA.writable;  // コマンド実行は書き込めるときだけ
 }
 updatePatchMenu();
 function showWip(fromHistory, okMsg) {
