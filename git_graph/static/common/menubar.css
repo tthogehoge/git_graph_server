@@ -129,8 +129,12 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
 .msglog-row.error .msglog-mark, .msglog-row.error .msglog-msg { color: #cf222e; }
 .status-toast-close { flex: none; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 2px; }
 
-/* スマホ・狭い画面: 左ペインはハンバーガーで開くオーバーレイ。本文は全幅 */
+/* スマホ・狭い画面 */
 @media (max-width: 700px) {
+  /* グラフは縦積み。ファイル/差分は左ペインが fixed なので #main が全幅になる */
+  #panes {
+    flex-direction: column;
+  }
   #sideSplitter {
     display: none !important;
   }
@@ -140,8 +144,9 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
     min-height: 0;
     padding: 10px 12px;
   }
-  /* 左ペイン: 閉じているときは非表示 (body.side-collapsed)。開いているときは手前にスライド */
-  #tree, #side {
+  /* ファイル/差分の左ペインだけオーバーレイ (グラフの #panel 等には当てない) */
+  #panes:has(#tree) #tree,
+  #panes:has(#side) #side {
     position: fixed;
     left: 0;
     top: 0;
@@ -155,11 +160,10 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
     box-shadow: 2px 0 16px rgba(0, 0, 0, 0.18);
     background: #fafafa;
   }
-  body.side-collapsed #tree,
-  body.side-collapsed #side {
+  body.side-collapsed #panes:has(#tree) #tree,
+  body.side-collapsed #panes:has(#side) #side {
     display: none;
   }
-  /* 開いているときの背景。クリックで閉じる (pane_resize.js) */
   #sideBackdrop {
     display: none;
     position: fixed;
@@ -174,14 +178,17 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
   body:not(.side-collapsed) #sideBackdrop {
     display: block;
   }
-  /* メニューバーのボタンはハンバーガー表示 */
+  /* ハンバーガーは disabled でも隠さない (グラフでは無効のまま表示) */
   #sidePaneBtn .side-pane-icon { display: none; }
   #sidePaneBtn .side-burger-icon { display: block; }
   #sidePaneBtn {
     min-width: 40px;
     min-height: 40px;
   }
-  /* タッチしやすいようにボタン余白を少し広げる */
+  #sidePaneBtn:disabled {
+    display: inline-flex;
+    opacity: 0.5;
+  }
   .file-actions button,
   .sbtn,
   .abtn {
@@ -191,17 +198,14 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
   .entry {
     padding: 8px 6px;
   }
-  /* メニューバーのドロップダウンが画面からはみ出しにくいように */
   .dropdown {
     max-width: calc(100vw - 16px);
   }
-}
-
-/* グラフ画面: 狭い画面では詳細パネルを下に積む */
-@media (max-width: 700px) {
+  /* グラフ画面: 詳細パネルを下に積む */
   #graphWrap {
-    flex: 1 1 50%;
-    min-height: 200px;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
   }
   #splitter {
     display: none !important;
@@ -209,7 +213,7 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
   #panel {
     flex: 0 0 auto !important;
     width: 100% !important;
-    max-height: 45vh;
+    max-height: 42vh;
     min-width: 0 !important;
     border-left: none;
     border-top: 1px solid #ccc;
