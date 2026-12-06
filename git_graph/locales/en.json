@@ -1096,5 +1096,11 @@
   "console_no_job": "the result of that run is gone (old runs are discarded)",
   "console_start_failed": "could not start the command: {error}",
   "console_new_tab": "New tab",
-  "console_close_tab": "Close this tab (stops it if running)"
+  "console_close_tab": "Close this tab (stops it if running)",
+  "main_cmd": "Run main command",
+  "tip_main_cmd": "Run the command set as main (opens the command screen if none is set)",
+  "console_main": "Main",
+  "tip_console_main": "Set this command as the main one; it runs from the run button in the menubar",
+  "tip_console_main_unset": "Unset the main command",
+  "console_prefs_error": "could not save the preferences: "
 }

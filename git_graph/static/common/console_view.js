@@ -71,6 +71,35 @@ const ConsoleView = (function () {
     return s || t("console_new_tab");
   }
 
+  // メインのコマンド (メニューバーの実行ボタンで動かす。ワークツリー設定 .git/git-graph.json に保存する)
+  function mainCmd() {
+    try {
+      return String((window.WorktreePrefs && WorktreePrefs.get("main_command")) || "").trim();
+    } catch (e) { return ""; }
+  }
+
+  function updateMainBtns() {
+    if (!rootEl) return;
+    const main = mainCmd();
+    rootEl.querySelectorAll(".console-panel").forEach(panel => {
+      const btn = $(".consoleMainBtn", panel);
+      const on = !!main && $(".consoleCmd", panel).value.trim() === main;
+      btn.classList.toggle("on", on);
+      btn.title = t(on ? "tip_console_main_unset" : "tip_console_main");
+    });
+  }
+
+  // メインのコマンドを設定 / 解除して、ワークツリー設定ファイルに保存する
+  function setMainCmd(cmd, panel) {
+    if (!window.WorktreePrefs || typeof WorktreePrefs.save !== "function") {
+      setStatus(panel, t("console_prefs_error") + "WorktreePrefs");
+      return;
+    }
+    WorktreePrefs.set("main_command", cmd);
+    WorktreePrefs.save().then(() => updateMainBtns())
+      .catch(e => setStatus(panel, t("console_prefs_error") + e.message));
+  }
+
   function save() {
     try {
       sessionStorage.setItem(TABS_KEY, JSON.stringify(
@@ -154,10 +183,12 @@ const ConsoleView = (function () {
       '<input type="text" class="consoleCmd" autocomplete="off" spellcheck="false" placeholder="' + esc(t("console_placeholder")) + '">' +
       '<button type="submit" class="sbtn consoleStartBtn">' + esc(t("console_start")) + "</button>" +
       '<button type="button" class="sbtn consoleStopBtn" hidden>' + esc(t("console_stop")) + "</button>" +
+      '<button type="button" class="sbtn consoleMainBtn">' + esc(t("console_main")) + "</button>" +
       "</form>" +
       '<div class="meta consoleStatus"></div>' +
       '<pre class="console-out consoleOut"></pre>';
     $(".consoleCmd", div).value = tb.cmd;
+    $(".consoleCmd", div).addEventListener("input", updateMainBtns);
     $("#consolePanels", rootEl).appendChild(div);
     return div;
   }
@@ -211,6 +242,7 @@ const ConsoleView = (function () {
       renderTabs();
       $(".consoleOut", panel).innerHTML = "";
       setRunning(panel, true, null);
+      updateMainBtns();
       startPolling();
     }).catch(e => setStatus(panel, t("console_start_error") + e.message));
   }
@@ -271,6 +303,7 @@ const ConsoleView = (function () {
     save();  // 開き直したら前回の出力を先頭から出し直す (実行中でも重複は出ない)
     tabs.forEach(makePanel);
     renderTabs();
+    updateMainBtns();
     root.addEventListener("submit", ev => {
       const form = ev.target.closest("form.console-form");
       if (!form || !root.contains(form)) return;
@@ -285,9 +318,34 @@ const ConsoleView = (function () {
         return;
       }
       if (ev.target.closest(".console-tab-add")) addTab();
+      const mainBtn = ev.target.closest(".consoleMainBtn");
+      if (mainBtn && root.contains(mainBtn)) {
+        const panel = mainBtn.closest(".console-panel");
+        const cmd = $(".consoleCmd", panel).value.trim();
+        if (cmd) setMainCmd(mainCmd() === cmd ? "" : cmd, panel);
+      }
     });
     if (tabs.some(tb => tb.id)) startPolling();  // 古いジョブは掃除済みかもしれない。そのときはエラーを出して止まる
   }
 
-  return {html: html, bind: bind};
+  // メインのコマンドを実行する (メニューバーの実行ボタン)。同じコマンドのタブがあればそこでやり直し、
+  // 無ければ新しいタブで動かす。実行中ならそのタブを出すだけ。メインが未設定なら何もしない
+  function runMain() {
+    const main = mainCmd();
+    if (!main || !rootEl || !rootEl.isConnected) return false;
+    const tb = tabs.find(t2 => t2.cmd === main);
+    if (tb) {
+      activate(tb.key);
+      if (!tb.running) run(tb.key);
+      return true;
+    }
+    addTab();
+    const added = tabs[tabs.length - 1];
+    $(".consoleCmd", panelEl(added.key)).value = main;
+    updateMainBtns();
+    run(added.key);
+    return true;
+  }
+
+  return {html: html, bind: bind, runMain: runMain};
 })();

@@ -1096,5 +1096,11 @@
   "console_no_job": "その実行の結果はもうありません (古いものから消えます)",
   "console_start_failed": "コマンドを起動できませんでした: {error}",
   "console_new_tab": "新しいタブ",
-  "console_close_tab": "このタブを閉じる (実行中なら止めます)"
+  "console_close_tab": "このタブを閉じる (実行中なら止めます)",
+  "main_cmd": "メインコマンドを実行",
+  "tip_main_cmd": "メインに設定したコマンドを実行します (未設定ならコマンド実行画面を開く)",
+  "console_main": "メイン",
+  "tip_console_main": "このコマンドをメインに設定します。メニューバーの実行ボタンで動きます",
+  "tip_console_main_unset": "メインのコマンドを解除します",
+  "console_prefs_error": "設定を保存できませんでした: "
 }

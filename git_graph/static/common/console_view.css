@@ -54,6 +54,11 @@
 .console-tab-add {
   padding: 2px 8px;
 }
+.consoleMainBtn.on {
+  border-color: #2c7be5;
+  color: #2c7be5;
+  font-weight: bold;
+}
 .console-form {
   display: flex;
   gap: 6px;

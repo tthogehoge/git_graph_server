@@ -476,6 +476,7 @@ function mbSay(text, state) {  // メッセージ欄。state: true = 成功 / fa
   enable($("branchListBtn")); enable($("tagListBtn")); enable($("stashListBtn")); enable($("reflogBtn"));
   enable($("submoduleListBtn")); enable($("repoSearchBtn")); enable($("opHistoryBtn")); enable($("messageLogBtn"));
   enable($("consoleRunBtn"), () => writable);  // コマンドは書き込めて、ローカルから使えるときだけ
+  enable($("mainCmdBtn"), () => writable);  // メインのコマンドの実行も同じ (未設定ならコマンド実行画面を開く)
   enable($("saveWorktreePrefsBtn"));
   enable($("commitGraphBtn"), () => writable);  // 書き込み可能なときだけ
   enable($("archiveZipBtn")); enable($("archiveTgzBtn"));  // 読み取り専用でも可
@@ -598,6 +599,12 @@ function mbSay(text, state) {  // メッセージ欄。state: true = 成功 / fa
   on("opHistoryBtn", () => { closeMenus(); if (window.showOtherOpHistory) window.showOtherOpHistory(); });
   on("messageLogBtn", () => { closeMenus(); if (window.showOtherMessageLog) window.showOtherMessageLog(); });
   on("consoleRunBtn", () => { closeMenus(); if (window.showOtherConsole) window.showOtherConsole(); });
+  on("mainCmdBtn", () => {  // メインのコマンドを実行 (未設定ならコマンド実行画面だけ開く)
+    closeMenus();
+    if (!window.showOtherConsole) return;
+    window.showOtherConsole();
+    if (typeof ConsoleView !== "undefined" && ConsoleView.runMain) ConsoleView.runMain();
+  });
   on("saveWorktreePrefsBtn", async () => {
     closeMenus();
     if (!window.WorktreePrefs || typeof WorktreePrefs.save !== "function") {

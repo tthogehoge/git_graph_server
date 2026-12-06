@@ -237,6 +237,11 @@ document.getElementById("compareToolbar").addEventListener("click", ev => {  // 
   if (ev.target.closest("#opHistoryBtn")) { showOpHistory(); return; }
   if (ev.target.closest("#messageLogBtn")) { showMessageLog(); return; }
   if (ev.target.closest("#consoleRunBtn")) { showConsoleRun(); return; }
+  if (ev.target.closest("#mainCmdBtn")) {  // メインのコマンドを実行 (未設定ならコマンド実行画面だけ開く)
+    showConsoleRun();
+    if (typeof ConsoleView !== "undefined" && ConsoleView.runMain) ConsoleView.runMain();
+    return;
+  }
   if (ev.target.closest("#saveWorktreePrefsBtn")) {
     setOtherMenu(false);
     if (!window.WorktreePrefs || typeof WorktreePrefs.save !== "function") {

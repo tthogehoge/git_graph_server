@@ -11,6 +11,13 @@
     return fallback;
   }
 
+  function get(key, fallback) {
+    if (has(key)) return base[key];
+    return arguments.length >= 2 ? fallback : undefined;
+  }
+
+  function set(key, value) { setLocal(key, value); }
+
   function setLocal(key, value) {
     base[key] = value;
   }
@@ -30,6 +37,8 @@
 
   global.WorktreePrefs = {
     getBool: getBool,
+    get: get,
+    set: set,
     setBool: function (key, value) { setLocal(key, !!value); },
     setNumber: function (key, value) { setLocal(key, value); },
     all: function () { return Object.assign({}, base); },

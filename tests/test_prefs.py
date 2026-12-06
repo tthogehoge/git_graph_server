@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from git_graph import app_state as state
 from git_graph import prefs as prefs_mod
+from git_graph.i18n import UserError
 from git_graph.graph import CLUSTER_MIN_NODES, DEFAULT_MERGE_MAX_NODES
 
 
@@ -68,6 +69,16 @@ class PrefsTests(unittest.TestCase):
         self.assertTrue(r["ok"])
         self.assertFalse(r["prefs"]["editor_wrap"])
         self.assertTrue(r["prefs"]["show_merges"])
+
+    def test_main_command_roundtrip(self):
+        # メインのコマンド (文字列)。保存して読み直せて、空文字ならキーごと消える
+        r = prefs_mod.api_prefs_post({"prefs": {prefs_mod.MAIN_COMMAND_KEY: "make test"}})
+        self.assertEqual(r["prefs"][prefs_mod.MAIN_COMMAND_KEY], "make test")
+        self.assertEqual(prefs_mod.read_prefs_file()[prefs_mod.MAIN_COMMAND_KEY], "make test")
+        r = prefs_mod.api_prefs_post({"prefs": {prefs_mod.MAIN_COMMAND_KEY: "  "}})
+        self.assertNotIn(prefs_mod.MAIN_COMMAND_KEY, r["prefs"])
+        with self.assertRaises(UserError):
+            prefs_mod.api_prefs_post({"prefs": {prefs_mod.MAIN_COMMAND_KEY: 123}})
 
     def test_api_post_include_opts_writes_graph_opts(self):
         state.OPTS.cluster_min_nodes = 777

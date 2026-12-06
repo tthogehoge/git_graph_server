@@ -31,6 +31,9 @@ GRAPH_KEYS = (
     "no_count",           # 変更ファイル数を数えない
 )
 
+# 文字列の設定。メニューバーの実行ボタンで動かすコマンド (その他 > コマンド実行 で設定)
+MAIN_COMMAND_KEY = "main_command"
+
 _lock = threading.Lock()
 
 
@@ -79,6 +82,14 @@ def _normalize(data):
             if val < 0:
                 raise ValueError(f'"{key}" must be >= 0')
             out[key] = val
+    if MAIN_COMMAND_KEY in data:
+        cmd = data[MAIN_COMMAND_KEY]
+        if cmd is not None:
+            if not isinstance(cmd, str):
+                raise ValueError(f'"{MAIN_COMMAND_KEY}" must be a string')
+            cmd = cmd.strip()
+            if cmd:
+                out[MAIN_COMMAND_KEY] = cmd  # 空なら解除 (キーごと消す)
     return out
 
 
@@ -159,6 +170,14 @@ def merge_prefs(updates):
                     if not isinstance(val, int) or isinstance(val, bool) or val < 0:
                         raise UserError("prefs_invalid", path=path, error=f'"{key}" must be a non-negative integer')
                     current[key] = val
+            elif key == MAIN_COMMAND_KEY:
+                if not isinstance(val, str):
+                    raise UserError("prefs_invalid", path=path, error=f'"{key}" must be a string')
+                val = val.strip()
+                if val:
+                    current[key] = val  # 空なら解除 (キーごと消える。write_prefs_file が知らない空キーを残さない)
+                else:
+                    current.pop(key, None)
             # 未知のキーは無視
         written = write_prefs_file(current, path)
         state.WORKTREE_PREFS = dict(written)
@@ -218,7 +237,7 @@ def tr_saved(path=""):
 
 
 __all__ = [
-    "PREFS_NAME", "UI_BOOL_KEYS", "GRAPH_KEYS",
+    "MAIN_COMMAND_KEY", "PREFS_NAME", "UI_BOOL_KEYS", "GRAPH_KEYS",
     "prefs_path", "read_prefs_file", "write_prefs_file",
     "apply_graph_prefs", "load_into_state", "merge_prefs", "prefs_js_literal",
     "api_prefs_get", "api_prefs_post",
