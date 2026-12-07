@@ -1,6 +1,10 @@
 # pygit2 によるリポジトリ読み取り。Windows での git.exe プロセス起動を避ける。
 # 書き込み・ネットワーク・複雑な porcelain (rebase 等) は gitrun の CLI のまま。
 # Repository は短時間キャッシュし、未使用が続けばキャッシュから外す (.git/objects のロックを早めに手放す)。
+#
+# 既定では使わない (Git CLI で読む)。libgit2 は、ファイルを握ったままにして、ロックの問題を起こしがちなため。
+# 使うときだけ、次のどれかで有効にする: コマンドラインの --pygit2 / 環境変数 GIT_GRAPH_PYGIT2=1 / 設定ファイルの "pygit2": true。
+# 呼び出し側は、必ず available() で判定して、False なら Git CLI の経路に進む。
 import os
 import threading
 import time
@@ -14,6 +18,21 @@ except ImportError as e:  # pragma: no cover
 else:
     _import_error = None
 
+ENV_NAME = "GIT_GRAPH_PYGIT2"
+
+
+def _env_flag(name):
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def env_requested():
+    """環境変数で、pygit2 を使うよう頼まれているか。"""
+    return _env_flag(ENV_NAME)
+
+
+# 有効にされているか。既定は無効 (import 時は、環境変数だけ見る。コマンドラインと設定ファイルは configure で)
+_enabled = _env_flag(ENV_NAME) and pygit2 is not None
+
 # 最後に repo() してからこの秒数たつとキャッシュから外す。処理中の参照は別途生きるので閉じない。
 _REPO_IDLE_SEC = 2
 _repo_cache = (None, None)  # (path, Repository)
@@ -22,8 +41,34 @@ _repo_timer = None
 _repo_lock = threading.Lock()
 
 
-def available():
+def installed():
+    """pygit2 を import できるか (有効にされているかは問わない)。"""
     return pygit2 is not None
+
+
+def available():
+    """pygit2 で読む (有効にされていて、入っている)。False なら、呼び出し側は Git CLI で読む。"""
+    return _enabled and pygit2 is not None
+
+
+def set_enabled(on):
+    """有効 / 無効を切り替える。pygit2 が入っていなければ、有効にできない。戻り値: 切り替えたあとの、有効かどうか。
+    無効にするときは、キャッシュしている Repository を手放す (.git のファイルを握ったままにしない)。"""
+    global _enabled
+    _enabled = bool(on) and pygit2 is not None
+    if not _enabled:
+        with _repo_lock:
+            _drop_repo_unlocked()
+    return _enabled
+
+
+def configure(cli_flag=False, config=None):
+    """起動時の設定。コマンドラインの --pygit2・設定ファイルの "pygit2": true・環境変数のどれかで頼まれたら、有効にする。
+    戻り値: "on" (使う) / "missing" (頼まれたが、pygit2 が入っていない。Git CLI のまま) / "off" (頼まれていない。使わない)。"""
+    requested = bool(cli_flag) or (config or {}).get("pygit2") is True or env_requested()
+    if not requested:
+        return "off"
+    return "on" if set_enabled(True) else "missing"
 
 
 def require_pygit2():

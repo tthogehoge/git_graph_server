@@ -48,7 +48,7 @@ from .launcher import api_submodule_open  # noqa: F401
 from .repo_setup import api_setup, open_repo  # noqa: F401
 from . import prefs as prefs_mod  # noqa: F401  (/api/prefs)
 from .submodules import api_submodule_add, api_submodule_fetch, api_submodule_update  # noqa: F401
-from . import engine, tmpdir
+from . import engine, libgit, tmpdir
 from .pages import diff_page_url, diff_url, render_files_page, render_merge_page, wip_files
 from .query.files import image_mime, preview_mime
 from .query.diff_sources import side_bytes as diff_side_bytes
@@ -508,6 +508,7 @@ def main():
     ap.add_argument("--lang", choices=sorted(TRANSLATIONS), help=tr("cli_help_lang"))
     ap.add_argument("--desktop", action="store_true", help=tr("cli_help_desktop"))
     ap.add_argument("--config", metavar="FILE", help=tr("cli_help_config"))
+    ap.add_argument("--pygit2", action="store_true", help=tr("cli_help_pygit2"))
     ap.add_argument("--check-i18n", action="store_true", help=tr("cli_help_check_i18n"))
     state.OPTS = ap.parse_intermixed_args()  # --font X /path --open のように、オプションと位置引数が混ざっても受け付ける
     hide_console_windows()  # Windows: git / dot の起動のたびにコンソール窓が出ないようにする
@@ -524,6 +525,13 @@ def main():
         state.CONFIG = load_config(state.CONFIG_PATH, required=bool(state.OPTS.config))
     except UserError as e:
         sys.exit(str(e))
+    # pygit2 (libgit2) は、既定では使わず Git CLI で読む (ファイルのロックの問題を避けるため)。頼まれたときだけ使う。
+    # 案内は標準エラーへ (--dot は標準出力に DOT だけを出すため)
+    pygit2_status = libgit.configure(state.OPTS.pygit2, state.CONFIG)
+    if pygit2_status == "on":
+        print(tr("cli_pygit2_on", version=libgit.pygit2.__version__, libgit2=libgit.pygit2.LIBGIT2_VERSION), file=sys.stderr)
+    elif pygit2_status == "missing":
+        print(tr("cli_pygit2_missing"), file=sys.stderr)
     state.WRITABLE = (not state.OPTS.read_only) and (is_loopback(state.OPTS.host) or state.OPTS.allow_write)
 
     try:

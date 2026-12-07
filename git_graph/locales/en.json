@@ -1111,5 +1111,8 @@
   "repo_search_by_name": "Search by name",
   "tip_repo_search_by_name": "Search for file names or paths that contain the query",
   "repo_search_mode_content": "contents",
-  "repo_search_mode_path": "name"
+  "repo_search_mode_path": "name",
+  "cli_help_pygit2": "Read the repository with pygit2 (libgit2). Off by default: the Git CLI is used, because libgit2 tends to keep files locked. Can also be enabled with the GIT_GRAPH_PYGIT2=1 environment variable or \"pygit2\": true in the config file",
+  "cli_pygit2_on": "Reading the repository with pygit2 {version} (libgit2 {libgit2})",
+  "cli_pygit2_missing": "pygit2 was requested but is not installed (pip install pygit2). Reading the repository with the Git CLI"
 }

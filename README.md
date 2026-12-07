@@ -12,7 +12,7 @@ A Linux-oriented local browser UI for viewing Git commit graphs, logs, diffs, an
 Linux is the supported platform.
 
 - Python 3
-- [pygit2](https://www.pygit2.org/) (libgit2; `pip install pygit2`)
+- [pygit2](https://www.pygit2.org/) (libgit2; optional, and off by default: the Git CLI is used because libgit2 tends to keep files locked. To use it, `pip install pygit2` and start with `--pygit2`)
 - Git (write operations and fallbacks)
 - Graphviz `dot`
 
@@ -147,6 +147,7 @@ These buttons work only with `--desktop` on a loopback address with writing enab
 | `--pam` | Require OS account authentication on HTTP access (Linux/Unix: PAM, Windows: LogonUser; HTTP Basic; verified on every request) |
 | `--desktop` | For use from a screen on the same PC such as pywebview (shows external editor / diff tool buttons) |
 | `--config FILE` | Config file for the external apps (default: `git_graph_server.json` next to the script) |
+| `--pygit2` | Read the repository with pygit2 (libgit2) instead of the Git CLI. Off by default, because libgit2 tends to keep files locked (a problem on Windows in particular). Requires `pip install pygit2`; if it is not installed, a warning is printed and the Git CLI is used. Can also be enabled with the `GIT_GRAPH_PYGIT2=1` environment variable or `"pygit2": true` in the config file |
 | `--dot` | Print the dot source the server draws first (clustered when the graph is large) and exit |
 
 ## Safety

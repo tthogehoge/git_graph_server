@@ -4,7 +4,7 @@
 
 ## 開発環境
 
-対応環境は Linux です。実行時に必要なものは Python 3、[pygit2](https://www.pygit2.org/)（`pip install pygit2`）、Git、Graphviz の `dot` です。読み取りのホットパス（グラフモデル・blob・commit 解決など）は pygit2 を使い、書き込みや複雑な porcelain は Git CLI にフォールバックします。Graphviz はコミットグラフのレイアウトと描画に使われます。
+対応環境は Linux です。実行時に必要なものは Python 3、Git、Graphviz の `dot` です。[pygit2](https://www.pygit2.org/)（`pip install pygit2`）は任意で、**既定では使いません**（libgit2 が `.git` のファイルを握ったままにして、ロックの問題を起こしがちなため）。`--pygit2`・環境変数 `GIT_GRAPH_PYGIT2=1`・設定ファイルの `"pygit2": true` で有効にすると、読み取りのホットパス（グラフモデル・blob・commit 解決など）を pygit2 で読みます。無効のときは、同じ読み取りを Git CLI で行い、書き込みや複雑な porcelain は、どちらの場合も Git CLI です。Graphviz はコミットグラフのレイアウトと描画に使われます。
 
 開発対象のソースツリーと、画面に表示する Git リポジトリは分けて指定できます。引数なしで起動するとカレントディレクトリが表示対象です。開発中は専用のテスト用リポジトリを第1引数で指定すると、作業ツリーへの誤操作を避けられます。
 
@@ -62,7 +62,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_git_graph_server.InputV
 | `git_graph/routing.py` | `@route` による API ルート登録。HTTP メソッドとパスの組み合わせで管理し、重複登録を拒否します。 |
 | `git_graph/app_state.py` | 対象リポジトリ、起動オプション、書き込み可否、worktree 状態、HTTP サーバーなどのプロセス共有状態。 |
 | `git_graph/gitrun.py` | Git コマンド実行、コミット/ref/ホストの検証、書き込みコマンド、リモート通信と認証情報の処理。 |
-| `git_graph/libgit.py` | pygit2 によるリポジトリ読み取り（Repository キャッシュ、rev-list 相当、ref 列挙、blob）。 |
+| `git_graph/libgit.py` | pygit2 によるリポジトリ読み取り（Repository キャッシュ、rev-list 相当、ref 列挙、blob）。既定は無効で、`available()` が真（`set_enabled` / `configure` で有効にされていて、pygit2 が入っている）のときだけ使います。`configure` が、コマンドラインの `--pygit2`・設定ファイル・環境変数 (`GIT_GRAPH_PYGIT2`。import 時に読みます) から決めます。 |
 | `git_graph/gitstate.py` | マージ中・HEAD の有無・`git status` / `--numstat` の解析など、リポジトリの状態を調べる共通関数。機能モジュールから共通で使われる低レベルの層。 |
 | `git_graph/equivalent.py` | 互換の再公開。本体は `query/equivalent.py`。 |
 | `git_graph/engine/` | git 操作エンジン (パッケージ)。リポジトリを変更する git の処理はここに置き、route (`api_*`) は body を読んで engine を呼び、結果を画面用のレスポンスに整える薄い層にします。リポジトリを変更する git の処理はすべて engine に移してあります。 |
@@ -181,7 +181,7 @@ npm run build   # 2 つの JS を作り直す
 
 - Git への入力は引数配列で渡し、シェル文字列として組み立てないでください。Git の引数もオプションとして誤解される可能性があるため、既存処理と同様に ref 名・コミットハッシュ・パスを検証してください。
 - パスを扱う処理では `validate_file_path` や `git_graph/gitrun.py` の literal path 対応を確認し、リポジトリ外のファイルへアクセスしないようにしてください。
-- 履歴の列挙・ref・blob などホットな読み取りは `libgit`（pygit2）を優先します。フォールバックや書き込みには `git()` / `git_bytes()`、エラーをユーザーへ返す書き込みには `run_git_write()`、ロケール依存の出力を解析する場合には `git_c_locale()` を用途に合わせて使ってください。リモート通信には `run_git_net()` のタイムアウト・認証処理を使います。
+- 履歴の列挙・ref・blob などホットな読み取りは、`libgit.available()` が真（有効にされていて、pygit2 が入っている）のときだけ `libgit`（pygit2）を使い、そうでなければ Git CLI の経路に進みます（呼び出し側は、必ず `available()` で判定してください）。テストは、既定（無効）と `GIT_GRAPH_PYGIT2=1`（有効）の両方で通してください（pygit2 の経路を確かめるテストは、`libgit.installed()` で判定して、中で `set_enabled(True)` します）。フォールバックや書き込みには `git()` / `git_bytes()`、エラーをユーザーへ返す書き込みには `run_git_write()`、ロケール依存の出力を解析する場合には `git_c_locale()` を用途に合わせて使ってください。リモート通信には `run_git_net()` のタイムアウト・認証処理を使います。
 - 履歴を書き換える・ref を移動する処理では、対象・副作用・失敗時の状態を明確にし、関連する既存の排他制御やエラー処理に従ってください。履歴操作の画面表示だけでなく、途中失敗・競合・中断の経路も確認してください。
 - **分離の基準**: git を実行してデータを取る処理は `query/`（または既存の `gitstate`）へ。git を使わない処理（DOT/SVG 描画、HTML 組み立て、文字コード変換など）はそのモジュールに残す。
 - **読み取り API の足し方 (query)**: git からデータを取る処理は `git_graph/query/` に関数として書く。関数は引数を受け取って git を実行し、結果を dict で返す (HTTP の query も画面用の文言も知りません。エラーは `UserError` / `ValueError`)。route 側 (`history.py` や `wip.py` など) は query 文字列を読んで query の関数を呼ぶ薄い層にする。書き込み用の `engine` に読み取りを入れない (undo 記録の対象外のため)。

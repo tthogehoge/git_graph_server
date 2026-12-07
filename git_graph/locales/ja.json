@@ -1111,5 +1111,8 @@
   "repo_search_by_name": "ファイル名を検索",
   "tip_repo_search_by_name": "ファイル名やパスに含まれる文字列で検索します",
   "repo_search_mode_content": "内容",
-  "repo_search_mode_path": "ファイル名"
+  "repo_search_mode_path": "ファイル名",
+  "cli_help_pygit2": "リポジトリの読み取りに pygit2 (libgit2) を使う (既定は、使わずに Git CLI で読む。libgit2 は、ファイルをロックしたままにしがちなため)。環境変数 GIT_GRAPH_PYGIT2=1 や、設定ファイルの \"pygit2\": true でも有効にできる",
+  "cli_pygit2_on": "pygit2 {version} (libgit2 {libgit2}) で、リポジトリを読み取ります",
+  "cli_pygit2_missing": "pygit2 を使うよう頼まれましたが、入っていません (pip install pygit2)。Git CLI で読み取ります"
 }

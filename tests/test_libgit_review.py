@@ -16,7 +16,7 @@ def run(repo, *args):
     subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True)
 
 
-@unittest.skipUnless(libgit.available(), "pygit2 is not installed")
+@unittest.skipUnless(libgit.installed(), "pygit2 is not installed")  # 既定では無効なので、入っているかで判定し、setUp で有効にする
 class LibgitReviewTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -26,10 +26,13 @@ class LibgitReviewTests(unittest.TestCase):
         run(self.repo, "config", "user.name", "t")
         self.old_repo = state.REPO
         state.REPO = self.repo
+        self.was_enabled = libgit.available()
+        libgit.set_enabled(True)  # pygit2 は、既定では使わない。このテストは、使う側を確かめる
         libgit.reset_cache()
 
     def tearDown(self):
         state.REPO = self.old_repo
+        libgit.set_enabled(self.was_enabled)
         libgit.reset_cache()
         self.tmp.cleanup()
 
@@ -165,7 +168,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipUnless(libgit.available(), "pygit2 is not installed")
+@unittest.skipUnless(libgit.installed(), "pygit2 is not installed")  # 既定では無効なので、入っているかで判定し、setUp で有効にする
 class GitstateReadParityTests(unittest.TestCase):
     """gitstate の読み取りは pygit2 があれば pygit2、無ければ CLI。両方が同じ答えを返すこと。"""
 
@@ -194,10 +197,13 @@ class GitstateReadParityTests(unittest.TestCase):
         run(self.repo, "config", "branch.no-up.merge", "refs/heads/no-up")  # upstream の設定はあるが、リモートに ref が無い
         self.old_repo = state.REPO
         state.REPO = self.repo
+        self.was_enabled = libgit.available()
+        libgit.set_enabled(True)  # pygit2 は、既定では使わない。このテストは、使う側を確かめる
         libgit.reset_cache()
 
     def tearDown(self):
         state.REPO = self.old_repo
+        libgit.set_enabled(self.was_enabled)
         libgit.reset_cache()
         self.tmp.cleanup()
 

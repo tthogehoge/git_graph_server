@@ -10,7 +10,7 @@ Linux 向けのローカルサーバーです。Git のコミットグラフ、�
 対応プラットフォームは Linux です。
 
 - Python 3
-- [pygit2](https://www.pygit2.org/)（libgit2。`pip install pygit2`）
+- [pygit2](https://www.pygit2.org/)（libgit2。任意で、既定では使いません。libgit2 はファイルをロックしたままにしがちなため、Git CLI で読みます。使うときは `pip install pygit2` して `--pygit2` を付けて起動します）
 - Git（書き込み操作とフォールバック）
 - Graphviz の `dot`
 
@@ -145,6 +145,7 @@ LANG=en_US.UTF-8 python git_graph_server.py
 | `--pam` | HTTP アクセス時に OS アカウント認証を要求する (Linux/Unix: PAM、Windows: LogonUser。HTTP Basic。リクエストごとに検証) |
 | `--desktop` | pywebview など、サーバーと同じ PC の画面から使う (外部エディタ / 差分ツールのボタンを出す) |
 | `--config FILE` | 外部アプリの設定ファイル (既定: `git_graph_server.py` と同じ場所の `git_graph_server.json`) |
+| `--pygit2` | リポジトリの読み取りに、Git CLI ではなく pygit2 (libgit2) を使う。既定は使わない (libgit2 はファイルをロックしたままにしがちで、とくに Windows で問題になるため)。`pip install pygit2` が必要で、入っていなければ、警告を出して Git CLI で読む。環境変数 `GIT_GRAPH_PYGIT2=1` や、設定ファイルの `"pygit2": true` でも有効にできる |
 | `--dot` | サーバーが最初に描く dot(ノードが多いときはクラスター表示のもの)を出力して終了 |
 
 ## 注意
