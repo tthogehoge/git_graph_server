@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          pip install pywebview pyinstaller "pygit2>=1.14"
+
+      - name: Install Graphviz
+        run: choco install graphviz -y --no-progress
+
+      - name: Build exe with PyInstaller
+        run: >
+          pyinstaller --noconsole --onefile --name git_graph_webview
+          --paths .
+          --clean
+          --add-data "git_graph\locales;git_graph\locales"
+          --add-data "git_graph\static;git_graph\static"
+          --add-data "git_graph.ico;."
+          --icon git_graph.ico
+          --collect-all pygit2
+          git_graph_webview.py
+
+      - name: Assemble release folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          Copy-Item git_graph_server.json.sample dist\git_graph_server.json
+          Copy-Item scripts\win_ctxmenu_set_webview.bat dist\
+          Copy-Item scripts\win_ctxmenu_unset_webview.bat dist\
+          New-Item -ItemType Directory dist\licenses | Out-Null
+          Copy-Item licenses\* dist\licenses\
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES, README.md, README_JP.md dist\
+
+      - name: Zip (no Graphviz)
+        shell: pwsh
+        run: >
+          Compress-Archive -Path dist\*
+          -DestinationPath "git_graph_server-$env:GITHUB_REF_NAME-win64-no-dot.zip"
+
+      - name: Add bundled Graphviz
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # dot.exe とその動作に必要な DLL・プラグイン設定だけを同梱する
+          # (exe の隣の graphviz\bin は git_graph_webview.py が PATH の先頭に足す)
+          $gvbin = Join-Path 'C:\Program Files\Graphviz' 'bin'
+          New-Item -ItemType Directory dist\graphviz\bin | Out-Null
+          Copy-Item (Join-Path $gvbin 'dot.exe') dist\graphviz\bin\
+          Copy-Item (Join-Path $gvbin '*.dll') dist\graphviz\bin\
+          Copy-Item (Join-Path $gvbin 'config6') dist\graphviz\bin\ -ErrorAction SilentlyContinue
+
+          # 同梱した dot で SVG が描けるか確認する
+          'digraph g { a -> b }' | Out-File -Encoding ascii smoke.dot
+          & dist\graphviz\bin\dot.exe -Tsvg smoke.dot | Out-File -Encoding utf8 smoke.svg
+          if ($LASTEXITCODE -ne 0 -or -not (Get-Item smoke.svg).Length) {
+            throw "bundled dot.exe failed to render SVG (exit=$LASTEXITCODE)"
+          }
+          Remove-Item smoke.dot, smoke.svg
+
+      - name: Zip (Graphviz bundled)
+        shell: pwsh
+        run: >
+          Compress-Archive -Path dist\*
+          -DestinationPath "git_graph_server-$env:GITHUB_REF_NAME-win64.zip"
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            git_graph_server-*-win64.zip
+            git_graph_server-*-win64-no-dot.zip
+          generate_release_notes: true

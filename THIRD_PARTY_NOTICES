@@ -57,9 +57,10 @@ Graphviz
 ---------------------------------------------------------------------------
 License : Eclipse Public License 1.0 (EPL-1.0)
 Files   : licenses/graphviz.txt
-Notes   : Not bundled with this application. Graphviz must be installed
-          separately by the user. The application only invokes the
-          external `dot` (or related) executables when present.
+Notes   : The Windows release bundles a minimal Graphviz runtime
+          (dot.exe and the DLLs / plugin config it needs) under
+          graphviz/bin. The license text is included in the release.
+          The application only invokes the external `dot` executable.
 
 ---------------------------------------------------------------------------
 marked
