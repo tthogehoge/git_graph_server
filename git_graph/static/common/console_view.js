@@ -315,7 +315,9 @@ const ConsoleView = (function () {
 
   // 表示を結び付ける。前回のタブを復元し、実行中ならその続き、終わっていれば出力全体を出す
   function bind(root) {
-    rootEl = root;
+    // root はページの本文コンテナ (画面を切り替えても本体は残る)。コンソール自身のルートを使って、
+    // 別の画面を出しているあいだは「離れている」と判定できるようにする
+    rootEl = $("#consoleRun", root) || root;
     const bar = $("#consoleTabs", root), panels = $("#consolePanels", root);
     bar.innerHTML = "";
     panels.innerHTML = "";
