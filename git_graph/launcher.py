@@ -36,7 +36,7 @@ def forwarded_args():
     if o.host != "127.0.0.1":
         args += ["--host", o.host]
     for name in FLAG_OPTIONS:
-        if getattr(o, name):
+        if getattr(o, name, False):
             args.append("--" + name.replace("_", "-"))
     args += ["--merge-max-nodes", str(o.merge_max_nodes), "--cluster-min-nodes", str(o.cluster_min_nodes),
              "--rankdir", o.rankdir, "--font", o.font, "--start", o.start, "--lang", state.UI_LANG]

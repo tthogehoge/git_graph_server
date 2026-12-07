@@ -22,7 +22,7 @@ SUB_DIR = "sub dir"  # 空白を含むパスでも開けること
 
 def make_opts(**override):
     opts = dict(host="127.0.0.1", no_remotes=False, no_tags=False, include_tips=False, full_layout=False, no_count=False,
-                no_wip=False, read_only=False, allow_write=False, no_undo=False, desktop=False,
+                no_wip=False, read_only=False, allow_write=False, no_undo=False, desktop=False, pam=False,
                 merge_max_nodes=2000, cluster_min_nodes=800, rankdir="BT", font="Helvetica", start="wip", config=None,
                 port=8000)
     opts.update(override)
