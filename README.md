@@ -135,6 +135,7 @@ These buttons work only with `--desktop` on a loopback address with writing enab
 | `--no-remotes` / `--no-tags` | Hide remotes / tags |
 | `--include-tips` | Include terminal commits without a branch or tag |
 | `--no-wip` | Hide the WIP node for uncommitted changes |
+| `--plain` | If the folder is not a git repository, open it as a plain file manager (files view only: browse, view, edit, create, move, copy, delete; no history, graph or git operations; nothing is created in the folder). A git repository opens as usual |
 | `--start {wip,graph}` | First page: `wip` (default) opens the diff of uncommitted changes in the file view while the graph is built in the background; without any commits, it still opens the WIP file view. `graph` opens the graph |
 | `--start-path PATH` | Redirect the first access to `/` to a path on this server (e.g. `/files?hash=...`), once. Only paths starting with `/` are accepted (no redirect to other sites). Used internally to open a submodule in another window |
 | `--no-count` | Do not check for collapsed commits (dashed/solid lines) |

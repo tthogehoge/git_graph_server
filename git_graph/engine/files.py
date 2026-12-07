@@ -183,7 +183,7 @@ def move_path(src, dest):
     追跡中なら git mv (名前の変更をステージする)、追跡中でないもの (未追跡・無視) は作業ツリーで動かすだけ。
     移動先に何かあれば、上書きせずエラー。失敗したら、作った親ディレクトリも消して、元の状態に戻す。
     戻り値: {"src", "dest", "tracked" (git mv したか)}。"""
-    if not state.WIP_ENABLED:
+    if not (state.WIP_ENABLED or state.PLAIN_DIR):
         raise UserError("wip_disabled")
     if not isinstance(src, str) or not isinstance(dest, str):
         raise ValueError("bad body")
@@ -213,7 +213,9 @@ def move_path(src, dest):
 
 
 def _is_tracked(path):
-    """追跡中か (ディレクトリは、中に追跡中のファイルがあれば)。"""
+    """追跡中か (ディレクトリは、中に追跡中のファイルがあれば)。git の無いフォルダでは、いつも False。"""
+    if state.PLAIN_DIR:
+        return False
     return any(git("ls-files", "-z", "--", path, literal=True).split("\0"))
 
 
@@ -236,7 +238,7 @@ def move_paths(paths, dest_dir):
     祖先と子孫の両方を渡したときは、子孫は祖先と一緒に動く。もう dest_dir の中にあるものは、飛ばす。
     追跡中のものは git mv (変更をステージする)、そうでなければ作業ツリーで動かすだけ。
     戻り値: {"moved": [{"src", "dest", "tracked"}], "dest_dir"}。"""
-    if not state.WIP_ENABLED:
+    if not (state.WIP_ENABLED or state.PLAIN_DIR):
         raise UserError("wip_disabled")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths) or not isinstance(dest_dir, str):
         raise ValueError("bad body")
@@ -358,7 +360,7 @@ def copy_paths(paths, dest_dir):
     '名前 - copy.ext' / '名前 - copy (2).ext' のようにリネームする。
     祖先と子孫の両方を渡したときは、子孫は祖先と一緒にコピーされる。途中失敗時は作った分を消す。
     戻り値: {"copied": [{"src", "dest"}], "dest_dir"}。"""
-    if not state.WIP_ENABLED:
+    if not (state.WIP_ENABLED or state.PLAIN_DIR):
         raise UserError("wip_disabled")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths) or not isinstance(dest_dir, str):
         raise ValueError("bad body")
@@ -399,9 +401,10 @@ def copy_paths(paths, dest_dir):
         for src, dest, src_target, dest_target in targets:
             _copy_one(src_target, dest_target)
             done.append(dest_target)
-        # コピー先をステージする。未追跡のままだと undo 履歴に積まれない
+        # コピー先をステージする。未追跡のままだと undo 履歴に積まれない (git の無いフォルダでは不要)
         for src, dest, _st, _dt in targets:
-            run_git_write("add", "--", dest, literal=True)
+            if not state.PLAIN_DIR:
+                run_git_write("add", "--", dest, literal=True)
     except BaseException:
         for t in reversed(done):
             _remove_copied(t)

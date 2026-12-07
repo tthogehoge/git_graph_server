@@ -13,6 +13,7 @@ from .. import app_state as state
 from .. import tmpdir
 from ..gitrun import git, git_bytes, resolve_commit
 from .. import libgit
+from .. import plain
 from ..gitstate import CONFLICT_CODES
 from ..i18n import tr, UserError
 from ..textcodec import decode_text, edit_info
@@ -95,7 +96,7 @@ def wip_head():
 
 def worktree_target(path):
     """作業ツリー内のパスを絶対パスにする。シンボリックリンクなどでリポジトリの外に出るものは拒否する。"""
-    if not state.HAS_WORKTREE:
+    if not (state.HAS_WORKTREE or state.PLAIN_DIR):
         raise UserError("wip_files_no_worktree")
     if "\\" in path or path.split("/")[0].lower() == ".git":
         raise ValueError("bad path")
@@ -220,6 +221,10 @@ def not_a_file(commit, path):
 def tree(hash_, path=""):
     """コミットまたは WIP のディレクトリ一覧。"""
     path = validate_file_path(path)
+    if state.PLAIN_DIR:
+        if hash_ != WIP_HASH:
+            raise UserError("plain_no_git")
+        return plain.plain_tree(path)
     if hash_ == WIP_HASH:
         return wip_tree(path)
     h = resolve_commit(hash_)
@@ -274,6 +279,9 @@ def tree_log_events(hash_, path=""):
     何も見つからないまま調べている間も、TREE_LOG_HEARTBEAT ごとに {} を返す (受け取る側が切れたことに、すぐ気づいて止められる)。
     受け取る側が途中でやめたら (close)、git log もそこで止める。"""
     path = validate_file_path(path)
+    if state.PLAIN_DIR:  # git が無いので、最終コミットは無い
+        yield {"hash": WIP_HASH, "path": path, "complete": True}
+        return
     listing = tree(hash_, path)
     rev = wip_head() if listing["hash"] == WIP_HASH else listing["hash"]
     wanted = {e["name"] for e in listing["entries"] if not _tree_log_untracked(e)}
@@ -534,6 +542,8 @@ def file_bytes(hash_, path):
 def archive_bytes(hash_, fmt):
     """git archive でコミットのツリーを tar / zip にする。(ファイル名, バイト列)。
     hash_ が WIP または空なら HEAD。作業ツリーの未コミット変更は含まない。"""
+    if state.PLAIN_DIR:
+        raise UserError("plain_no_git")
     fmt = (fmt or "zip").lower()
     if fmt in ("tgz", "tar.gz"):
         fmt = "tar.gz"
@@ -673,6 +683,8 @@ def repo_grep(hash_, pattern, path="", ignore_case=False, max_hits=200):
         max_hits = 200
     max_hits = min(max_hits, 1000)
     path = validate_file_path(path) if path else ""
+    if state.PLAIN_DIR:
+        return plain.plain_grep(pattern, path, ignore_case, max_hits)
 
     # -n 行番号 / -I バイナリ除外 / -F 固定文字列 / --max-count ファイルあたり上限
     args = ["grep", "-n", "-I", "-F", "--max-count=30"]
@@ -744,6 +756,8 @@ def repo_find(hash_, pattern, path="", ignore_case=False, max_hits=200):
         max_hits = 200
     max_hits = min(max_hits, 1000)
     path = validate_file_path(path) if path else ""
+    if state.PLAIN_DIR:
+        return plain.plain_find(pattern, path, ignore_case, max_hits)
 
     if hash_ == WIP_HASH:
         if not state.WIP_ENABLED or not state.HAS_WORKTREE:

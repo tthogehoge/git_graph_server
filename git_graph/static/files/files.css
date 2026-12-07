@@ -237,3 +237,11 @@ table.repo-search-table td { padding: 3px 6px; vertical-align: top; border-botto
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-inline { display: inline-flex; align-items: center; gap: 8px; color: #555; }
 
+
+/* git の無いフォルダ (--plain): 履歴・差分・blame など git が必要なボタンは出さない */
+body[data-plain="1"] #fileLogBtn, body[data-plain="1"] #fileBlameBtn, body[data-plain="1"] #fileDiffBtn,
+body[data-plain="1"] #fileCommitLogBtn, body[data-plain="1"] #fileGraphLogBtn, body[data-plain="1"] #fileMergeBtn,
+body[data-plain="1"] #fileExtDiffBtn, body[data-plain="1"] #fileCopyBtn, body[data-plain="1"] #dirCommitLogBtn,
+body[data-plain="1"] #dirLogBtn, body[data-plain="1"] #dirListBtn, body[data-plain="1"] #dirGraphLogBtn,
+body[data-plain="1"] #ftmAdd, body[data-plain="1"] #ftmReset, body[data-plain="1"] #ftmCheckout,
+body[data-plain="1"] #ftmLog, body[data-plain="1"] #ftmDiff, body[data-plain="1"] #wipCommitView { display: none !important; }

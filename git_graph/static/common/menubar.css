@@ -220,3 +220,13 @@ table.log td.msglog-mark, table.log td.msglog-time, table.log td.msglog-copy { w
     border-top: 1px solid #ccc;
   }
 }
+
+/* git の無いフォルダ (--plain) を開いているとき: git が必要な操作は出さない (ファイル画面だけ) */
+body[data-plain="1"] #cmpActionsWrap, body[data-plain="1"] #remoteActions, body[data-plain="1"] #abActionsWrap,
+body[data-plain="1"] #undoBtn, body[data-plain="1"] #redoBtn, body[data-plain="1"] #wipBtn, body[data-plain="1"] #topBtn,
+body[data-plain="1"] #sideTabs, body[data-plain="1"] #showMergesBtn, body[data-plain="1"] #branchListBtn,
+body[data-plain="1"] #tagListBtn, body[data-plain="1"] #stashListBtn, body[data-plain="1"] #submoduleListBtn,
+body[data-plain="1"] #reflogBtn, body[data-plain="1"] #opHistoryBtn, body[data-plain="1"] #wipPatchCreateBtn,
+body[data-plain="1"] #wipPatchApplyBtn, body[data-plain="1"] #wipPatchAmBtn, body[data-plain="1"] #commitGraphBtn,
+body[data-plain="1"] #archiveZipBtn, body[data-plain="1"] #archiveTgzBtn, body[data-plain="1"] #saveWorktreePrefsBtn,
+body[data-plain="1"] #otherActions [data-cact] { display: none !important; }

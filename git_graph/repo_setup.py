@@ -53,10 +53,35 @@ def open_repo(path):
     state.PROJECT_NAME = os.path.basename(os.path.abspath(repo)) or repo
     state.START_WIP = state.OPTS.start == "wip"
     state.NEED_REPO = False
+    state.PLAIN_DIR = False
     from . import libgit
     libgit.reset_cache()  # 前に開いていた (または開こうとした) リポジトリのキャッシュを捨てる
     from . import prefs as prefs_mod
     prefs_mod.load_into_state()  # .git_graph.json (vim / マージ表示 / ノード数など)
+
+
+def open_plain(path):
+    """git リポジトリではないフォルダを、git なしのファイルマネージャとして開く (ファイル画面だけ。履歴・グラフ・git 操作は使えない)。
+    既に git リポジトリ (の中) なら、通常どおり open_repo する。設定ファイル (.git_graph.json) は読み書きしない。
+    戻り値: 通常のリポジトリとして開いたなら False、フォルダとして開いたなら True。"""
+    path = absolute_path(path)
+    if not os.path.isdir(path):
+        raise UserError("setup_path_not_found", path=path)
+    if is_git_repo(path):
+        open_repo(path)
+        return False
+    state.REPO = path
+    state.HAS_WORKTREE = False
+    state.WIP_ENABLED = False
+    state.PLAIN_DIR = True
+    state.PROJECT_NAME = os.path.basename(path) or path
+    state.START_WIP = False
+    state.NEED_REPO = False
+    state.WORKTREE_PREFS = {}
+    state.WORKTREE_PREFS_PATH = ""
+    from . import libgit
+    libgit.reset_cache()
+    return True
 
 
 def check_clone_url(url):
@@ -127,6 +152,11 @@ def api_setup(body):
     path, url = clean_path_text(path), url.strip()
     if not path:
         raise UserError("setup_path_required")
+    if body.get("plain"):
+        if url:
+            raise UserError("setup_init_with_url")
+        open_plain(path)
+        return {"ok": True, "cloned": False, "initialized": False}
     init = bool(body.get("init"))
     if init and url:
         raise UserError("setup_init_with_url")
@@ -150,5 +180,5 @@ def api_setup(body):
 
 __all__ = [
     "CLONE_TIMEOUT", "absolute_path", "api_setup", "check_clone_dest", "check_clone_url", "clean_path_text",
-    "clone_repo", "init_and_open", "is_git_repo", "open_repo",
+    "clone_repo", "init_and_open", "is_git_repo", "open_plain", "open_repo",
 ]

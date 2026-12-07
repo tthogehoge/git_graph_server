@@ -278,13 +278,19 @@ def delete_paths(paths, *, cached=False):
     (未追跡・無視されるもの) が混ざっていても、フォルダごと消す (追跡中の分は、元に戻すで戻せる。残りは戻せない)。
     cached=True: 追跡中だけ git rm --cached -f -r (作業ツリーは残す)。未追跡は対象外。
     戻り値: {"count", "tracked", "untracked", "cached"}。"""
-    if not state.WIP_ENABLED:
+    if not (state.WIP_ENABLED or state.PLAIN_DIR):
         raise UserError("wip_disabled")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
         raise UserError("select_files")
     from ..query.files import validate_file_path
     paths = sorted({validate_file_path(p.rstrip("/"), allow_empty=False) for p in paths})
     paths = [p for p in paths if not any(q != p and p.startswith(q + "/") for q in paths)]
+    if state.PLAIN_DIR:  # git の無いフォルダ: ディスクから消すだけ
+        if cached:
+            raise UserError("plain_no_git")
+        for p in paths:
+            _delete_untracked_path(p)
+        return {"count": len(paths), "tracked": 0, "untracked": len(paths), "cached": False}
     tracked = set()
     for i in range(0, len(paths), _STEP):
         out = git("ls-files", "-z", "--", *paths[i:i + _STEP], literal=True)

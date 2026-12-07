@@ -56,7 +56,7 @@ def _git_dir():
 
 def prefs_path():
     """リポジトリルートにある設定ファイルのパス。リポジトリが無ければ None。"""
-    if not state.REPO or state.NEED_REPO:
+    if not state.REPO or state.NEED_REPO or state.PLAIN_DIR:  # git の無いフォルダには、設定ファイルを作らない
         return None
     return os.path.join(os.path.abspath(state.REPO), PREFS_NAME)
 

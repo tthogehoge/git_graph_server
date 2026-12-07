@@ -45,7 +45,8 @@ from .history import (  # noqa: F401
 from .external import DEFAULT_CONFIG_PATH, load_config
 from . import console  # noqa: F401  (/api/console-*)
 from .launcher import api_submodule_open  # noqa: F401
-from .repo_setup import api_setup, open_repo  # noqa: F401
+from .repo_setup import api_setup, open_plain, open_repo  # noqa: F401
+from .plain import check_plain_post, plain_get
 from . import prefs as prefs_mod  # noqa: F401  (/api/prefs)
 from .submodules import api_submodule_add, api_submodule_fetch, api_submodule_update  # noqa: F401
 from . import engine, libgit, tmpdir
@@ -99,6 +100,8 @@ def api_commit_graph(body):
 
 def cleanup_engine():
     """元に戻す用の履歴と退避 ref を消す (起動時・終了時・再起動時)。失敗しても起動や終了は妨げない。"""
+    if state.PLAIN_DIR:
+        return
     try:
         with _write_lock:
             engine.cleanup()
@@ -339,6 +342,20 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                 return
+            if state.PLAIN_DIR:  # git の無いフォルダ: ファイル画面だけ。履歴・グラフ・差分は使えない
+                if u.path == "/":
+                    self.send_response(302)
+                    self.send_header("Location", "/files?hash=" + WIP_HASH)
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if u.path in ("/diff", "/merge", "/patch"):
+                    raise UserError("plain_no_git")
+                alt = plain_get(u.path)
+                if alt is not None:
+                    self._send(200, "application/json", json.dumps(alt(q), ensure_ascii=False))
+                    return
             if u.path == "/":
                 start = None if u.query else start_page_url()  # ?commit_hash=... などの指定があるときはそのまま
                 if start:
@@ -358,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, "application/json", json.dumps(result, ensure_ascii=False))
             elif u.path == "/files":
                 h = q.get("hash", [""])[0]
+                if state.PLAIN_DIR:
+                    h = WIP_HASH
                 if h != WIP_HASH:  # WIP は作業ツリーのファイル表示 (作業ツリーの有無は API 側で確認する)
                     h = resolve_commit(h)
                 self._send(200, "text/html", render_files_page().replace("__HASH__", html.escape(h)))
@@ -434,6 +453,7 @@ class Handler(BaseHTTPRequestHandler):
             self._check_post(shutdown=path in STOP_PATHS, local=path in LOCAL_PATHS)
             if state.NEED_REPO and path not in SETUP_PATHS:
                 raise UserError("setup_required")
+            check_plain_post(path)  # git の無いフォルダでは、git が必要な操作を断る
             n = int(self.headers.get("Content-Length") or 0)
             if n > BODY_LIMITS.get(path, DEFAULT_BODY_LIMIT):
                 raise ValueError("body too large")
@@ -444,8 +464,9 @@ class Handler(BaseHTTPRequestHandler):
                 res = engine.run(path, handler, body)  # リポジトリを変更する操作は、状態の前後を記録するエンジン経由で実行する
             self._send(200, "application/json", json.dumps(res, ensure_ascii=False))
             if path == "/api/setup" and not state.NEED_REPO:
-                warm_graph()  # リポジトリが決まったので、最初の画面を見ている裏でグラフを作っておく
-            elif path not in STOP_PATHS and path not in LOCAL_PATHS:
+                if not state.PLAIN_DIR:
+                    warm_graph()  # リポジトリが決まったので、最初の画面を見ている裏でグラフを作っておく
+            elif path not in STOP_PATHS and path not in LOCAL_PATHS and not state.PLAIN_DIR:
                 warm_graph()  # 変更のあとのグラフを先に作っておく (コミット後にトップへ戻るときなど)
             if path in ("/api/shutdown", "/api/restart") and state.SERVER is not None:
                 if path == "/api/restart":
@@ -508,6 +529,7 @@ def main():
     ap.add_argument("--lang", choices=sorted(TRANSLATIONS), help=tr("cli_help_lang"))
     ap.add_argument("--desktop", action="store_true", help=tr("cli_help_desktop"))
     ap.add_argument("--config", metavar="FILE", help=tr("cli_help_config"))
+    ap.add_argument("--plain", action="store_true", help=tr("cli_help_plain"))
     ap.add_argument("--pygit2", action="store_true", help=tr("cli_help_pygit2"))
     ap.add_argument("--check-i18n", action="store_true", help=tr("cli_help_check_i18n"))
     state.OPTS = ap.parse_intermixed_args()  # --font X /path --open のように、オプションと位置引数が混ざっても受け付ける
@@ -535,7 +557,13 @@ def main():
     state.WRITABLE = (not state.OPTS.read_only) and (is_loopback(state.OPTS.host) or state.OPTS.allow_write)
 
     try:
-        open_repo(state.OPTS.repo)  # サブディレクトリが指定されても、パスの扱い (status / diff はルート基準) がずれないようルートに揃える
+        if state.OPTS.plain:  # git の無いフォルダなら、ファイルマネージャとして開く (git リポジトリなら通常どおり)
+            if state.OPTS.dot:
+                sys.exit(tr("cli_not_a_repo", repo=repr(state.REPO)))
+            if open_plain(state.OPTS.repo):
+                print(tr("cli_plain_mode", repo=repr(state.REPO)))
+        else:
+            open_repo(state.OPTS.repo)  # サブディレクトリが指定されても、パスの扱い (status / diff はルート基準) がずれないようルートに揃える
     except UserError as e:
         if e.key == "setup_git_missing":  # git が無いときは、リポジトリを尋ねても進めない
             sys.exit(str(e))
@@ -583,7 +611,7 @@ def main():
             print(tr("cli_lan_warning"))
     elif state.OPTS.pam:
         print(tr("cli_pam_http_on"))
-    if not state.NEED_REPO:
+    if not state.NEED_REPO and not state.PLAIN_DIR:
         warm_graph()  # 最初の画面 (WIP の差分) を見ている裏で、グラフを作っておく
     if state.OPTS.open:
         webbrowser.open(url)

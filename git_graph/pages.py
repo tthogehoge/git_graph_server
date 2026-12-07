@@ -482,11 +482,13 @@ def render_files_page():
     # メニューバーのダイアログの文言と、push / pull / fetch の本体 (remote のときだけ) は、ページごとの動的な部分
     dialog_js = menubar_dialog_js([*WIP_PANEL_TEXT_KEYS, *(REMOTE_TEXT_KEYS if remote else ())])
     # グラフへ戻るリンクと差分ボタンは、ページの JS が表示中のコミット / ファイルに合わせて付け替える
-    menubar = menubar_html("files", reload_id="reloadBtn")
+    menubar = menubar_html("files", graph_href=None if state.PLAIN_DIR else "/", reload_id="reloadBtn")  # git の無いフォルダにはグラフが無い
     return (with_project(fill_template(FILES_PAGE))
+            .replace("<body>", '<body data-plain="1">' if state.PLAIN_DIR else "<body>", 1)  # git の無いフォルダ: git の操作を CSS で隠す
             .replace('<html lang="ja">', f'<html lang="{state.UI_LANG}">')
-            .replace("/*__FLAGS__*/", "const CAN_COPY = " + ("true" if state.WRITABLE and state.HAS_WORKTREE else "false")
-                     + "; const DESKTOP = " + ("true" if state.DESKTOP and state.WRITABLE and state.HAS_WORKTREE else "false") + ";"
+            .replace("/*__FLAGS__*/", "const CAN_COPY = " + ("true" if state.WRITABLE and (state.HAS_WORKTREE or state.PLAIN_DIR) else "false")
+                     + "; const DESKTOP = " + ("true" if state.DESKTOP and state.WRITABLE and (state.HAS_WORKTREE or state.PLAIN_DIR) else "false")
+                     + "; const PLAIN_DIR = " + ("true" if state.PLAIN_DIR else "false") + ";"
                      + " const WORKTREE_PREFS = " + _prefs_js() + ";")
             .replace("<!--__MENUBAR__-->", menubar)
             .replace("/*__MENUBAR_DIALOG__*/", dialog_js)

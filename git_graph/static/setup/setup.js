@@ -16,8 +16,9 @@ async function post(path, body) {
 async function runSetup(body, busyKey) {
   $("setupError").textContent = "";
   $("setupSubmit").disabled = true;
-  const initBtn = $("setupInitOpen");
+  const initBtn = $("setupInitOpen"), plainBtn = $("setupPlainOpen");
   if (initBtn) initBtn.disabled = true;
+  if (plainBtn) plainBtn.disabled = true;
   $("setupBusy").textContent = t(busyKey);
   let moving = false;
   try {
@@ -37,6 +38,7 @@ async function runSetup(body, busyKey) {
     if (!moving) {
       $("setupSubmit").disabled = false;
       if (initBtn) initBtn.disabled = false;
+      if (plainBtn) plainBtn.disabled = false;
       $("setupBusy").textContent = "";
     }
   }
@@ -61,4 +63,14 @@ $("setupInitOpen").addEventListener("click", async () => {
     return;
   }
   await runSetup({path: $("setupPath").value, url: "", init: true}, "setup_init_opening");
+});
+
+// git を使わず、フォルダをそのままファイルマネージャとして開く (ファイル画面だけ)
+$("setupPlainOpen").addEventListener("click", async () => {
+  const url = $("setupUrl").value.trim();
+  if (url) {
+    $("setupError").textContent = t("setup_init_with_url");
+    return;
+  }
+  await runSetup({path: $("setupPath").value, url: "", plain: true}, "setup_plain_opening");
 });

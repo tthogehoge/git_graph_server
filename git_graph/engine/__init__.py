@@ -318,7 +318,7 @@ _local = threading.local()  # 操作の入れ子の深さ。入れ子の内側�
 
 def _recorded(op, touches_wt, detail, call, replay=None):
     """call() を実行し、その前後の状態の変化を履歴に積む。履歴の記録に失敗しても操作そのものは妨げない。"""
-    if getattr(state.OPTS, "no_undo", False) or getattr(_local, "depth", 0) > 0:
+    if state.PLAIN_DIR or getattr(state.OPTS, "no_undo", False) or getattr(_local, "depth", 0) > 0:  # git の無いフォルダは、履歴 (undo) を記録しない
         return call()
     try:
         hist = _load()
