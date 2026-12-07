@@ -224,6 +224,32 @@ class TextHandlingTests(unittest.TestCase):
         self.assertEqual(app.truncate_width("a日本b", 4), "a日")
         self.assertEqual(app.truncate_width("abc", 3), "abc")
 
+    def test_center_node_text_ignores_attribute_order_and_extra_attributes(self):
+        # dot 2.42 形式と dot 16 形式 (先頭に xml:space が付く) のどちらも中央寄せする
+        for text_tag in (
+            '<text text-anchor="start" x="71.75" y="-11.75" font-size="14.00">',
+            '<text xml:space="preserve" text-anchor="start" x="71.75" y="-11.75" font-size="14.00">',
+            '<text x="71.75" y="-11.75" font-size="14.00">',  # anchor 属性がない形式
+        ):
+            svg = (
+                '<svg><g id="node1" class="node">'
+                '<polygon fill="white" stroke="none" points="-4,4 -4,-56 152,-56 152,4 -4,4"/>'
+                + text_tag + ' </text></g></svg>'
+            )
+            fixed = app.center_node_text(svg)
+            self.assertIn('x="74"', fixed, text_tag)
+            self.assertIn('text-anchor="middle"', fixed, text_tag)
+
+    def test_center_node_text_keeps_centered_and_edge_texts(self):
+        svg = (
+            '<svg><g id="node1" class="node">'
+            '<polygon points="0,0 10,0 10,10 0,10"/>'
+            '<text text-anchor="middle" x="5" y="8">a</text></g>'
+            '<g id="edge1" class="edge">'
+            '<text text-anchor="middle" x="30" y="40">lbl</text></g></svg>'
+        )
+        self.assertEqual(app.center_node_text(svg), svg)
+
     def test_decode_text_detects_utf8_and_bom(self):
         self.assertEqual(app.decode_text("日本語".encode()), ("日本語", "UTF-8"))
         self.assertEqual(

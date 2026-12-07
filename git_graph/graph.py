@@ -41,12 +41,17 @@ def truncate_width(text, limit):
         width += w
     return text
 
-_SVG_TOKEN = re.compile(r'<g id="[^"]*" class="node">|<polygon [^>]*?points="([^"]+)"[^>]*/>|<text text-anchor="start" x="[^"]*"')
+_SVG_TOKEN = re.compile(r'<g\b[^>]*>|<polygon\b[^>]*>|<text\b[^>]*>')
+_POLY_POINTS = re.compile(r'\bpoints="([^"]+)"')
+_TEXT_ANCHOR = re.compile(r'\btext-anchor="[^"]*"')
+_TEXT_X = re.compile(r'\bx="[^"]*"')
 
 def center_node_text(svg):
     """ノード内の文字を、囲んでいるセルの中央に寄せる。
     dot は文字の幅を自分のフォント計測で求めて text-anchor="start" で出力するため、
-    ブラウザ側のフォント幅と違う (特に日本語) と左に寄って見える。セルの中央を基準に text-anchor="middle" にする。"""
+    ブラウザ側のフォント幅と違う (特に日本語) と左に寄って見える。セルの中央を基準に text-anchor="middle" にする。
+    text 要素の属性はバージョンで順序や有無が違う (新しい dot は先頭に xml:space を付ける) ので、
+    タグ全体を取って個別の属性を書き換える。"""
     state = {"cx": None}
 
     def fix(m):
@@ -54,10 +59,18 @@ def center_node_text(svg):
         if tok.startswith("<g "):
             state["cx"] = None
         elif tok.startswith("<polygon"):
-            xs = [float(pt.split(",")[0]) for pt in m.group(1).split()]
-            state["cx"] = (min(xs) + max(xs)) / 2
+            pts = _POLY_POINTS.search(tok)
+            if pts:
+                xs = [float(pt.split(",")[0]) for pt in pts.group(1).split()]
+                state["cx"] = (min(xs) + max(xs)) / 2
         elif state["cx"] is not None:
-            return f'<text text-anchor="middle" x="{state["cx"]:g}"'
+            if 'x="' not in tok or 'text-anchor="middle"' in tok or 'text-anchor="end"' in tok:
+                return tok
+            if "text-anchor=" in tok:
+                tok = _TEXT_ANCHOR.sub('text-anchor="middle"', tok)
+            else:
+                tok = tok[:-1] + ' text-anchor="middle">'
+            tok = _TEXT_X.sub(f'x="{state["cx"]:g}"', tok)
         return tok
 
     return _SVG_TOKEN.sub(fix, svg)
