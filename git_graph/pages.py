@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from . import app_state as state
 from .history import api_commit, api_compare, api_diff
 from .i18n import (
-    FAVICON_LINK, FILES_PAGE, fill_template, MENUBAR_TEMPLATE, menubar_template, MERGE_PAGE, read_asset, tr, UserError,
+    FAVICON_LINK, FILES_PAGE, fill_template, menubar_template, MERGE_PAGE, read_asset, tr, UserError,
     with_project,
 )
 from .wip import api_status

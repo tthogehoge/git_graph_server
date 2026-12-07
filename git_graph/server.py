@@ -49,8 +49,8 @@ from .repo_setup import api_setup, open_repo  # noqa: F401
 from . import prefs as prefs_mod  # noqa: F401  (/api/prefs)
 from .submodules import api_submodule_add, api_submodule_fetch, api_submodule_update  # noqa: F401
 from . import engine, libgit, tmpdir
-from .pages import diff_page_url, diff_url, render_files_page, render_merge_page, wip_files
-from .query.files import image_mime, preview_mime
+from .pages import diff_page_url, render_files_page, render_merge_page, wip_files
+from .query.files import preview_mime
 from .query.diff_sources import side_bytes as diff_side_bytes
 from .wip import api_status, api_wip_commit  # noqa: F401
 
