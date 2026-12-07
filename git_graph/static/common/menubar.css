@@ -118,6 +118,7 @@
 .status-toast.error { color: #cf222e; border-color: #e7a0a4; }
 .status-toast.progress { color: #555; border-color: #ccc; }
 .status-toast-message { flex: 1; min-width: 0; }
+.status-toast-action { flex: none; color: inherit; }
 /* メッセージ一覧 (その他メニュー。common/message_log.js) */
 .msglog-bar { margin: 6px 0; display: flex; gap: 8px; }
 /* 印・時刻・コピーは中身の幅だけ (width: 1%)、残りをメッセージに割り当てる (table.log td.log-cell の max-width: 0 は使わない) */

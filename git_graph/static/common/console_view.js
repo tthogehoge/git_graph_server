@@ -103,7 +103,7 @@ const ConsoleView = (function () {
   function save() {
     try {
       sessionStorage.setItem(TABS_KEY, JSON.stringify(
-        tabs.map(tb => ({cmd: tb.cmd, id: tb.id, root: tb.root}))
+        tabs.map(tb => ({cmd: tb.cmd, id: tb.id, root: tb.root, running: tb.running}))
       ));
     } catch (e) { /* 残らなくても動く */ }
   }
@@ -114,7 +114,7 @@ const ConsoleView = (function () {
       const arr = JSON.parse(sessionStorage.getItem(TABS_KEY) || "null");
       if (Array.isArray(arr) && arr.length) {
         return arr.filter(x => x && typeof x === "object").map(x => ({
-          cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
+          cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""), running: !!x.running,
         }));
       }
       const old = JSON.parse(sessionStorage.getItem(OLD_JOB_KEY) || "null");
@@ -290,6 +290,15 @@ const ConsoleView = (function () {
           if (wasRunning !== tb.running) {
             renderTabs();
             save();  // 終了を残す (画面外で終わっても id を落とさない)
+            if (wasRunning && !tb.running) {
+              const code = r.exit === null ? "?" : String(r.exit);
+              const message = t("console_completed", {cmd: tb.cmd, code: code});
+              window.setStatus(message, r.exit === 0 ? "success" : "error", false, {
+                persistent: true,
+                actionLabel: t("console_view_result"),
+                onAction: () => openJob(tb.id),
+              });
+            }
           }
           next();
         })
@@ -323,7 +332,7 @@ const ConsoleView = (function () {
     panels.innerHTML = "";
     tabs = (load() || [{}]).map(x => ({
       key: ++uid, cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
-      offset: 0, running: false, more: true, tail: "",  // more:true で終了済みでも出力を取りに行く
+      offset: 0, running: !!x.running, more: true, tail: "",  // more:true で終了済みでも出力を取りに行く
     }));
     activeKey = tabs[tabs.length - 1].key;
     save();  // 開き直したら前回の出力を先頭から出し直す (実行中でも重複は出ない)
@@ -373,5 +382,18 @@ const ConsoleView = (function () {
     return true;
   }
 
-  return {html: html, bind: bind, runMain: runMain};
+  function openJob(id) {
+    if (typeof window.showOtherConsole === "function") window.showOtherConsole();
+    else if (typeof window.showConsoleRun === "function") window.showConsoleRun();
+    const tb = tabs.find(item => Number(item.id) === Number(id));
+    if (!tb) return;
+    activate(tb.key);
+    const panel = panelEl(tb.key);
+    if (panel) {
+      const out = $(".consoleOut", panel);
+      out.scrollTop = out.scrollHeight;
+    }
+  }
+
+  return {html: html, bind: bind, runMain: runMain, openJob: openJob};
 })();
