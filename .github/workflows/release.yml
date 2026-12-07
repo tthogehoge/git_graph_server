@@ -68,7 +68,11 @@ jobs:
           New-Item -ItemType Directory dist\graphviz\bin | Out-Null
           Copy-Item (Join-Path $gvbin 'dot.exe') dist\graphviz\bin\
           Copy-Item (Join-Path $gvbin '*.dll') dist\graphviz\bin\
-          Copy-Item (Join-Path $gvbin 'config6') dist\graphviz\bin\ -ErrorAction SilentlyContinue
+
+          # config6 は同梱物の中で dot -c を実行して生成する (インストール先から
+          # コピーすると絶対パスや実環境依存になるため)
+          & dist\graphviz\bin\dot.exe -c
+          if ($LASTEXITCODE -ne 0) { throw "dot -c failed (exit=$LASTEXITCODE)" }
 
           # 同梱した dot で SVG が描けるか確認する
           'digraph g { a -> b }' | Out-File -Encoding ascii smoke.dot
