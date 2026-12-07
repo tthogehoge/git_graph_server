@@ -768,7 +768,6 @@
   "stage_done": "Staging state updated for {n} item(s)",
   "add_conflict": "Conflicted files must be resolved with the conflict-resolution actions in WIP ({files})",
   "stage_button": "Stage",
-  "tip_sel_commit": "Open the commit screen; the left-pane checked state is carried over to the commit form's checkboxes",
   "op_label_add": "git add",
   "op_label_stage": "Stage changes",
   "op_label_commit": "Commit",

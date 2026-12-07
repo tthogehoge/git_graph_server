@@ -18,7 +18,7 @@ class FilesLogKeyboardTests(unittest.TestCase):
         self.assertNotIn('" "', self.code)  # Space は特別扱いしない (グラフ画面と同じ)
 
     def test_up_down_move_the_selection_not_a_separate_cursor(self):
-        self.assertIn("window.mbSetTarget(rows[next].dataset.h)", self.code)  # 移動と同時に、操作の対象にする
+        self.assertIn("if (window.mbSetTarget) window.mbSetTarget(nh)", self.code)  # 移動と同時に、操作の対象にする
         self.assertNotIn("kbcur", self.code)
         self.assertNotIn("kbcur", pages.read_asset("common/commit_log.css"))
 

@@ -768,7 +768,6 @@
   "stage_done": "{n} 個のステージ状態を更新しました",
   "add_conflict": "競合しているファイルは、WIP の競合解決の操作で解決してください ({files})",
   "stage_button": "ステージ",
-  "tip_sel_commit": "コミット画面を開きます。左ペインのチェック状態をコミットフォームのチェックに反映します",
   "op_label_add": "git add",
   "op_label_stage": "ステージ状態を変更",
   "op_label_commit": "コミット",

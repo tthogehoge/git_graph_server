@@ -3712,7 +3712,7 @@ class FilesLogMergeGraphTests(unittest.TestCase):
         self.assertIn("loadTree(search.pathDefault || \"\", false).then(show)", popstate)
         self.assertIn("history.pushState(state, \"\", location.href)", search)
         self.assertIn("history.replaceState(Object.assign({}, history.state, {repoSearch: updated})", search)
-        self.assertIn("else runSearch();", search)
+        self.assertIn("else runSearch(null, mode);", search)
 
     def test_repo_search_keeps_multiple_results_selectable(self):
         src = (Path(__file__).resolve().parent.parent / "git_graph" / "static" / "files" / "js" / "07_boot.js").read_text(encoding="utf-8")
@@ -3723,8 +3723,8 @@ class FilesLogMergeGraphTests(unittest.TestCase):
         self.assertIn("item.hash === hash && item.query === q", search)
         self.assertIn("repoSearchHistory = [result, ...repoSearchHistory.filter", search)
         self.assertIn('data-search-history-id="' + "' + item.id", search)
-        self.assertIn("if (cached) renderHits(cached.hits, cached.truncated);", search)
-        self.assertIn("else runSearch();", search)
+        self.assertIn("if (cached) renderHits(cached.hits, cached.truncated, cached.mode || mode);", search)
+        self.assertIn("else runSearch(null, mode);", search)
 
 
 if __name__ == "__main__":
