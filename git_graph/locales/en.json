@@ -993,13 +993,13 @@
   "repo_search": "Search in repository",
   "tip_repo_search": "Search file contents in the current commit or working tree (git grep)",
   "repo_search_title": "Repository search",
-  "repo_search_help": "Fixed-string search. Click a hit to open that line. Uses the working tree for WIP, or the commit being viewed.",
+  "repo_search_help": "Content search uses a fixed string (git grep). Name search matches paths that contain the query. Click a hit to open it. Uses the working tree for WIP, or the commit being viewed.",
   "repo_search_query": "Query",
-  "repo_search_query_ph": "Text contained in files",
+  "repo_search_query_ph": "Text in file contents or in a path",
   "repo_search_path": "Path (optional)",
   "repo_search_path_ph": "Limit to a directory or file",
   "repo_search_ignore_case": "Ignore case",
-  "repo_search_go": "Search",
+  "repo_search_go": "Search contents",
   "repo_search_history": "Previous search results",
   "repo_search_all_path": "All files",
   "repo_search_hits": "{n} hits",
@@ -1107,5 +1107,9 @@
   "cli_pam_http_on": "  HTTP Basic authentication: enabled (OS account via PAM or LogonUser; verified every request)",
   "http_auth_required": "Authentication required",
   "pam_unavailable": "OS authentication (--pam) is not available in this environment",
-  "http_auth_rate_limited": "Too many failed authentication attempts; wait a moment and try again"
+  "http_auth_rate_limited": "Too many failed authentication attempts; wait a moment and try again",
+  "repo_search_by_name": "Search by name",
+  "tip_repo_search_by_name": "Search for file names or paths that contain the query",
+  "repo_search_mode_content": "contents",
+  "repo_search_mode_path": "name"
 }

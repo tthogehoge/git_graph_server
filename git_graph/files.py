@@ -136,6 +136,22 @@ def api_repo_grep(q):
     )
 
 
+@route("/api/repo-find")
+def api_repo_find(q):
+    """ファイル名 (パス) 検索。hash=WIP なら作業ツリー。"""
+    ic = q.get("i", ["0"])[0] in ("1", "true", "True")
+    try:
+        max_hits = int(q.get("max", ["200"])[0])
+    except ValueError:
+        max_hits = 200
+    return qf.repo_find(
+        q.get("hash", [""])[0],
+        q.get("q", [""])[0],
+        path=q.get("path", [""])[0],
+        ignore_case=ic,
+        max_hits=max_hits,
+    )
+
 
 def file_download(q):
     """ダウンロードするファイルを (ファイル名, バイト列) で返す。"""

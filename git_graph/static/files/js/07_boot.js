@@ -718,7 +718,10 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
     '<input type="text" id="repoSearchPath" autocomplete="off" spellcheck="false" value="' + esc(pathDefault) +
     '" placeholder="' + esc(t("repo_search_path_ph")) + '"></label>' +
     '<label class="repo-search-ic"><input type="checkbox" id="repoSearchIC"> ' + esc(t("repo_search_ignore_case")) + "</label>" +
+    '<span class="repo-search-actions">' +
     '<button type="submit" class="sbtn primary" id="repoSearchGo">' + esc(t("repo_search_go")) + "</button>" +
+    '<button type="button" class="sbtn" id="repoSearchByName" title="' + esc(t("tip_repo_search_by_name")) + '">' +
+    esc(t("repo_search_by_name")) + "</button></span>" +
     "</form>" +
     '<section class="repo-search-history" id="repoSearchHistorySection"><h3>' + esc(t("repo_search_history")) + "</h3>" +
     '<div id="repoSearchHistory"></div></section>' +
@@ -745,11 +748,20 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
     history.replaceState(Object.assign({}, history.state, {repoSearch: updated}), "", location.href);
   }
 
-  function renderHits(hits, truncated) {
+  function renderHits(hits, truncated, mode) {
+    const modeLabel = mode === "path" ? t("repo_search_mode_path") : t("repo_search_mode_content");
     countEl.textContent = t("repo_search_hits", {n: hits.length}) +
+      " (" + modeLabel + ")" +
       (truncated ? " — " + t("repo_search_truncated") : "");
     if (!hits.length) {
       resultsEl.innerHTML = '<p class="hint">' + esc(t("repo_search_no_hits")) + "</p>";
+      return;
+    }
+    if (mode === "path") {
+      resultsEl.innerHTML = '<table class="repo-search-table"><tbody>' + hits.map(h =>
+        '<tr class="repo-hit" data-path="' + esc(h.path) + '" data-line="1">' +
+        '<td class="repo-hit-loc"><span class="repo-hit-path">' + esc(h.path) + "</span></td></tr>"
+      ).join("") + "</tbody></table>";
       return;
     }
     resultsEl.innerHTML = '<table class="repo-search-table"><tbody>' + hits.map(h =>
@@ -766,7 +778,9 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
     historyEl.innerHTML = entries.map(item =>
       '<button type="button" class="sbtn repo-search-history-item" data-search-history-id="' + item.id + '"' +
       (item.id === selectedId ? ' aria-current="true"' : "") + ">" +
-      esc(item.query) + " · " + esc(item.path || t("repo_search_all_path")) + " · " +
+      esc(item.query) + " · " +
+      esc(item.mode === "path" ? t("repo_search_mode_path") : t("repo_search_mode_content")) + " · " +
+      esc(item.path || t("repo_search_all_path")) + " · " +
       esc(t("repo_search_hits", {n: item.hits.length})) + "</button>"
     ).join("");
   }
@@ -787,9 +801,10 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
     else go();
   }
 
-  function runSearch(ev) {
+  function runSearch(ev, mode) {
     if (ev) ev.preventDefault();
     if (otherListSeq !== seq) return;
+    mode = mode === "path" ? "path" : "content";
     saveSearchState();
     const q = (qEl && qEl.value || "").trim();
     if (!q) {
@@ -803,28 +818,31 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
     const params = {hash: hash, q: q};
     if (path) params.path = path;
     if (icEl && icEl.checked) params.i = "1";
-    api("/api/repo-grep", params).then(r => {
+    const endpoint = mode === "path" ? "/api/repo-find" : "/api/repo-grep";
+    api(endpoint, params).then(r => {
       if (otherListSeq !== seq) return;
       const hits = r.hits || [];
       const ignoreCase = !!(icEl && icEl.checked);
+      const resultMode = r.mode === "path" || mode === "path" ? "path" : "content";
       const previous = repoSearchHistory.find(item => item.hash === hash && item.query === q &&
-        item.path === path && item.ignoreCase === ignoreCase);
+        item.path === path && item.ignoreCase === ignoreCase && (item.mode || "content") === resultMode);
       const result = {
         id: previous ? previous.id : String(++repoSearchHistoryId),
         hash: hash, pathDefault: searchState.pathDefault, query: q, path: path,
-        ignoreCase: ignoreCase, hits: hits, truncated: !!r.truncated, createdAt: Date.now(),
+        ignoreCase: ignoreCase, mode: resultMode, hits: hits, truncated: !!r.truncated, createdAt: Date.now(),
       };
       repoSearchHistory = [result, ...repoSearchHistory.filter(item => item.id !== result.id)].slice(0, 20);
       try { sessionStorage.setItem(REPO_SEARCH_HISTORY_KEY, JSON.stringify(repoSearchHistory)); } catch (e) { /* 保存できなくても画面内の履歴は使う */ }
       searchState.historyId = result.id;
+      searchState.mode = resultMode;
       if (history.state && history.state.repoSearch) {
         const updated = Object.assign({}, history.state.repoSearch, {
-          query: q, path: path, ignoreCase: result.ignoreCase, historyId: result.id,
+          query: q, path: path, ignoreCase: result.ignoreCase, mode: resultMode, historyId: result.id,
         });
         history.replaceState(Object.assign({}, history.state, {repoSearch: updated}), "", location.href);
       }
       renderSearchHistory(result.id);
-      renderHits(hits, r.truncated);
+      renderHits(hits, r.truncated, resultMode);
     }).catch(e => {
       if (otherListSeq !== seq) return;
       countEl.textContent = "";
@@ -833,7 +851,9 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
   }
 
   const form = document.getElementById("repoSearchForm");
-  if (form) form.onsubmit = runSearch;
+  if (form) form.onsubmit = function (ev) { runSearch(ev, "content"); };
+  const byNameBtn = document.getElementById("repoSearchByName");
+  if (byNameBtn) byNameBtn.onclick = function (ev) { runSearch(ev, "path"); };
   qEl.oninput = pathEl.oninput = icEl.onchange = saveSearchState;
   content.onclick = ev => {
     if (otherListSeq !== seq) return;
@@ -842,7 +862,7 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
       const item = repoSearchHistory.find(entry => entry.id === previous.dataset.searchHistoryId);
       if (item) window.showRepoSearch({
         hash: item.hash, pathDefault: item.pathDefault, query: item.query, path: item.path,
-        ignoreCase: item.ignoreCase, historyId: item.id,
+        ignoreCase: item.ignoreCase, mode: item.mode || "content", historyId: item.id,
       });
       return;
     }
@@ -853,10 +873,12 @@ window.showRepoSearch = function showRepoSearch(savedSearch, replaceCurrent) {
   renderSearchHistory(searchState.historyId);
   if (searchState.query) {
     const query = searchState.query.trim(), path = (searchState.path || "").trim();
+    const mode = searchState.mode === "path" ? "path" : "content";
     const cached = repoSearchHistory.find(item => item.hash === hash && item.id === searchState.historyId) ||
-      repoSearchHistory.find(item => item.hash === hash && item.query === query && item.path === path && item.ignoreCase === !!searchState.ignoreCase);
-    if (cached) renderHits(cached.hits, cached.truncated);
-    else runSearch();
+      repoSearchHistory.find(item => item.hash === hash && item.query === query && item.path === path &&
+        item.ignoreCase === !!searchState.ignoreCase && (item.mode || "content") === mode);
+    if (cached) renderHits(cached.hits, cached.truncated, cached.mode || mode);
+    else runSearch(null, mode);
   }
 };
 

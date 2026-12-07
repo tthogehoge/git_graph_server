@@ -993,13 +993,13 @@
   "repo_search": "リポジトリ内を検索",
   "tip_repo_search": "表示中のコミットまたは作業ツリーのファイル内容を検索します (git grep)",
   "repo_search_title": "リポジトリ内検索",
-  "repo_search_help": "固定文字列で検索します。クリックでその行を開きます。作業ツリー表示中は WIP、コミット表示中はその時点の内容が対象です。",
+  "repo_search_help": "内容検索は固定文字列 (git grep)、ファイル名検索はパスに含まれる文字列で探します。クリックでその場所を開きます。作業ツリー表示中は WIP、コミット表示中はその時点が対象です。",
   "repo_search_query": "検索語",
-  "repo_search_query_ph": "ファイル内容に含まれる文字列",
+  "repo_search_query_ph": "内容またはファイル名 (パス) の一部",
   "repo_search_path": "パス (省略可)",
   "repo_search_path_ph": "ディレクトリやファイルで絞る",
   "repo_search_ignore_case": "大文字小文字を無視",
-  "repo_search_go": "検索",
+  "repo_search_go": "内容を検索",
   "repo_search_history": "検索結果の履歴",
   "repo_search_all_path": "全体",
   "repo_search_hits": "{n} 件ヒット",
@@ -1107,5 +1107,9 @@
   "cli_pam_http_on": "  HTTP Basic 認証: 有効 (OS アカウント / PAM または LogonUser。リクエストごとに検証)",
   "http_auth_required": "認証が必要です",
   "pam_unavailable": "この環境では OS 認証 (--pam) を使えません",
-  "http_auth_rate_limited": "認証の失敗が続いたため、しばらく待ってから再度入力してください"
+  "http_auth_rate_limited": "認証の失敗が続いたため、しばらく待ってから再度入力してください",
+  "repo_search_by_name": "ファイル名を検索",
+  "tip_repo_search_by_name": "ファイル名やパスに含まれる文字列で検索します",
+  "repo_search_mode_content": "内容",
+  "repo_search_mode_path": "ファイル名"
 }

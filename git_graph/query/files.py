@@ -725,8 +725,72 @@ def repo_grep(hash_, pattern, path="", ignore_case=False, max_hits=200):
     truncated = len(lines) > max_hits
     return {"hits": hits, "truncated": truncated, "query": pattern, "path": path}
 
+
+def repo_find(hash_, pattern, path="", ignore_case=False, max_hits=200):
+    """ファイル名 (パス) で検索する。hash_ が WIP なら作業ツリー、それ以外は指定コミット。
+
+    パス全体に検索語が含まれるものを返す。
+    戻り値: {hits: [{path, line, text}], truncated, query, path, mode}。
+    line は 1 (ファイル先頭)、text は空。
+    """
+    if not isinstance(pattern, str):
+        raise ValueError("bad pattern")
+    pattern = pattern.strip()
+    if not pattern:
+        raise UserError("repo_search_empty")
+    if len(pattern) > 400:
+        raise UserError("repo_search_too_long")
+    if not isinstance(max_hits, int) or max_hits < 1:
+        max_hits = 200
+    max_hits = min(max_hits, 1000)
+    path = validate_file_path(path) if path else ""
+
+    if hash_ == WIP_HASH:
+        if not state.WIP_ENABLED or not state.HAS_WORKTREE:
+            raise UserError("wip_disabled")
+        args = ["ls-files", "-z", "-c", "-o", "--exclude-standard"]
+        if path:
+            args.extend(["--", path])
+        else:
+            args.append("--")
+    else:
+        treeish = commit_of(hash_)
+        args = ["ls-tree", "-r", "-z", "--name-only", treeish]
+        if path:
+            args.extend(["--", path])
+
+    r = subprocess.run(
+        ["git", "-C", state.REPO, *args],
+        capture_output=True, check=False,
+    )
+    if r.returncode != 0:
+        err = (r.stderr or b"").decode("utf-8", errors="replace").strip()
+        raise UserError("repo_search_failed", error=err or tr("git_command_failed"))
+
+    needle = pattern.casefold() if ignore_case else pattern
+    hits = []
+    truncated = False
+    for raw in (r.stdout or b"").split(b"\0"):
+        if not raw:
+            continue
+        fpath = raw.decode("utf-8", errors="replace")
+        if not fpath:
+            continue
+        hay = fpath.casefold() if ignore_case else fpath
+        if needle not in hay:
+            continue
+        if len(hits) >= max_hits:
+            truncated = True
+            break
+        hits.append({"path": fpath, "line": 1, "text": ""})
+
+    return {
+        "hits": hits, "truncated": truncated, "query": pattern, "path": path, "mode": "path",
+    }
+
+
 __all__ = [
-    "FILE_CONTENT_LIMIT", "WIP_HASH", "repo_grep", "blame", "blob_or_empty", "archive_bytes", "file_bytes", "file_content", "image_mime", "pdf_mime", "preview_mime",
+    "FILE_CONTENT_LIMIT", "WIP_HASH", "repo_grep", "repo_find", "blame", "blob_or_empty", "archive_bytes", "file_bytes", "file_content", "image_mime", "pdf_mime", "preview_mime",
     "file_exists_at", "is_wip", "patch_bytes", "rev_or_none", "status_mark", "tree",
     "validate_file_path", "wip_file", "wip_head", "wip_patch", "wip_status_marks", "wip_tree",
     "worktree_target",

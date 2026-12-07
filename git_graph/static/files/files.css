@@ -214,6 +214,7 @@
 .repo-search-form input[type="search"],
 .repo-search-form input[type="text"] { min-width: 14em; padding: 4px 6px; font: 13px monospace; }
 .repo-search-form button { padding: 4px 12px; }
+.repo-search-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .repo-search-history { margin: 8px 0; }
 .repo-search-history h3 { margin: 6px 0; font-size: 13px; }
 .repo-search-history-item { margin: 0 6px 6px 0; }
