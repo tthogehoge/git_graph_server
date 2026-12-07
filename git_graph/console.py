@@ -113,6 +113,8 @@ def api_console_output(q):
         "offset": offset + len(data),
         "text": data.decode("utf-8", "replace"),
         "cmd": job["cmd"],
+        # チャンク上限いっぱいなら続きがあるかもしれない (終了済みジョブの再表示で最後まで読む)
+        "more": len(data) >= OUTPUT_CHUNK,
     }
 
 

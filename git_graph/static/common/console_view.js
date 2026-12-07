@@ -201,7 +201,7 @@ const ConsoleView = (function () {
   }
 
   function addTab() {
-    const tb = {key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, tail: ""};
+    const tb = {key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, more: false, tail: ""};
     tabs.push(tb);
     makePanel(tb);
     activate(tb.key);
@@ -231,32 +231,46 @@ const ConsoleView = (function () {
     if (!tb || !panel || tb.running) return;
     const text = $(".consoleCmd", panel).value.trim();
     if (!text) return;
+    tb.cmd = text;
+    save();  // 起動応答前に画面を離れてもコマンドを残す
     postJson("/api/console-run", {cmd: text}).then(r => {
       tb.cmd = text;
       tb.id = r.id;
       tb.offset = 0;
       tb.root = r.root;
       tb.running = true;
+      tb.more = true;
       tb.tail = "";
       save();
       renderTabs();
-      $(".consoleOut", panel).innerHTML = "";
-      setRunning(panel, true, null);
+      const p = panelEl(key);
+      if (p) {
+        $(".consoleOut", p).innerHTML = "";
+        setRunning(p, true, null);
+      }
       updateMainBtns();
       startPolling();
-    }).catch(e => setStatus(panel, t("console_start_error") + e.message));
+    }).catch(e => {
+      const p = panelEl(key);
+      if (p) setStatus(p, t("console_start_error") + e.message);
+    });
   }
 
   // 実行中のタブの出力を追いかける。実行中のあいだ 0.4 秒ごとに取りに来る (サーバーは出力を溜めるだけ)。
   // 見えていないタブも同じ間隔で取りに来るので、タブを切り替えても出力は流れ続ける
   function pollOnce(mySeq) {
-    if (seq !== mySeq || !rootEl || !rootEl.isConnected) return;
+    // 画面を離れているときもジョブを追い、sessionStorage の id を保つ。
+    // 戻って bind したときは offset=0 から読み直し、more が続く限り取り切る。
+    if (seq !== mySeq) return;
     const jobs = tabs.filter(tb => tb.id);
     if (!jobs.length) return;
     let left = jobs.length;
     const next = () => {
       if (--left > 0) return;
-      if (seq === mySeq && tabs.some(tb => tb.running)) timer = setTimeout(() => pollOnce(mySeq), 400);
+      // 実行中、または出力チャンクが続いているあいだは続ける (終了後に開き直したとき途中で止まらない)
+      if (seq === mySeq && tabs.some(tb => tb.id && (tb.running || tb.more))) {
+        timer = setTimeout(() => pollOnce(mySeq), rootEl && rootEl.isConnected ? 400 : 800);
+      }
     };
     jobs.forEach(tb => {
       fetch("/api/console-output?" + new URLSearchParams({id: String(tb.id), offset: String(tb.offset)}))
@@ -264,17 +278,27 @@ const ConsoleView = (function () {
         .then(r => {
           if (seq !== mySeq) return;
           tb.offset = r.offset;
+          tb.more = !!r.more;
+          const wasRunning = tb.running;
+          tb.running = !!r.running;
           const panel = panelEl(tb.key);
-          if (panel) {
-            if (r.text) append(tb, panel, r.text, !r.running);
+          const visible = panel && rootEl && rootEl.isConnected;
+          if (visible) {
+            if (r.text) append(tb, panel, r.text, !r.running && !r.more);
             setRunning(panel, r.running, r);
           }
-          if (tb.running !== r.running) { tb.running = r.running; renderTabs(); }
+          if (wasRunning !== tb.running) {
+            renderTabs();
+            save();  // 終了を残す (画面外で終わっても id を落とさない)
+          }
           next();
         })
         .catch(e => {
           if (seq !== mySeq) return;
+          // 画面外の一時的な失敗では id を捨てない (戻ったときに再取得できるようにする)
+          if (!(rootEl && rootEl.isConnected)) { next(); return; }
           tb.id = null;
+          tb.more = false;
           if (tb.running) { tb.running = false; renderTabs(); }
           save();
           const panel = panelEl(tb.key);
@@ -297,7 +321,7 @@ const ConsoleView = (function () {
     panels.innerHTML = "";
     tabs = (load() || [{}]).map(x => ({
       key: ++uid, cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
-      offset: 0, running: false, tail: "",
+      offset: 0, running: false, more: true, tail: "",  // more:true で終了済みでも出力を取りに行く
     }));
     activeKey = tabs[tabs.length - 1].key;
     save();  // 開き直したら前回の出力を先頭から出し直す (実行中でも重複は出ない)
