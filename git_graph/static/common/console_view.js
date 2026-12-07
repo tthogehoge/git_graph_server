@@ -71,7 +71,7 @@ const ConsoleView = (function () {
     return s || t("console_new_tab");
   }
 
-  // メインのコマンド (メニューバーの実行ボタンで動かす。ワークツリー設定 .git/git-graph.json に保存する)
+  // メインのコマンド (メニューバーの実行ボタンで動かす。ワークツリー設定 .git_graph.json に保存する)
   function mainCmd() {
     try {
       return String((window.WorktreePrefs && WorktreePrefs.get("main_command")) || "").trim();

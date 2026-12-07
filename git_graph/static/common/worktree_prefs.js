@@ -1,4 +1,4 @@
-// ワークツリー設定 (.git/git-graph.json)。
+// ワークツリー設定 (.git_graph.json)。
 // ページに埋め込まれた WORKTREE_PREFS を初期値にする。画面での切り替えはメモリ上だけ更新し、
 // メニュー「ワークツリー設定を保存」で初めてファイルへ書く。
 (function (global) {

@@ -1,5 +1,5 @@
 # ワークツリー (リポジトリ) ごとの表示設定。
-# .git/git-graph.json に置く。別リポジトリや別マシンでも、同じクローンなら同じ設定になる。
+# リポジトリルートの .git_graph.json に置く。
 # ブラウザの localStorage は端末共通なので、リポジトリ固有の値はこちらを優先する。
 import json
 import os
@@ -10,7 +10,7 @@ from . import app_state as state
 from .i18n import UserError, tr
 from .routing import route
 
-PREFS_NAME = "git-graph.json"
+PREFS_NAME = ".git_graph.json"
 
 # 画面の ON/OFF (真偽)
 UI_BOOL_KEYS = (
@@ -55,9 +55,10 @@ def _git_dir():
 
 
 def prefs_path():
-    """設定ファイルのパス。.git/git-graph.json。git-dir が取れなければ None。"""
-    gd = _git_dir()
-    return os.path.join(gd, PREFS_NAME) if gd else None
+    """リポジトリルートにある設定ファイルのパス。リポジトリが無ければ None。"""
+    if not state.REPO or state.NEED_REPO:
+        return None
+    return os.path.join(os.path.abspath(state.REPO), PREFS_NAME)
 
 
 def _normalize(data):

@@ -38,7 +38,7 @@ class PrefsTests(unittest.TestCase):
             setattr(state, k, v)
 
     def test_load_applies_graph_and_ui_keys(self):
-        path = os.path.join(self.repo, ".git", "git-graph.json")
+        path = os.path.join(self.repo, ".git_graph.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump({
                 "editor_vim": True,
@@ -50,7 +50,6 @@ class PrefsTests(unittest.TestCase):
         self.assertTrue(prefs["editor_vim"])
         self.assertEqual(state.OPTS.cluster_min_nodes, 123)
         self.assertTrue(state.OPTS.full_layout)
-        self.assertTrue(path.endswith("git-graph.json"))
         self.assertEqual(state.WORKTREE_PREFS_PATH, path)
 
     def test_merge_prefs_writes_file(self):

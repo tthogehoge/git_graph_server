@@ -18,7 +18,7 @@ let wrapOn = true;  // 折り返し。ワークツリー設定 > localStorage > 
     if (w === "0") wrapOn = false; else if (w === "1") wrapOn = true;
   } catch (e) { wrapOn = true; }
 })();
-function setVimPref(on) {  // Vim モードの設定 (表示・編集・差分で共通)。ワークツリーの .git/git-graph.json にも残す
+function setVimPref(on) {  // Vim モードの設定 (表示・編集・差分で共通)。ワークツリーの .git_graph.json にも残す
   vimOn = on;
   try { localStorage.setItem(VIM_KEY, vimOn ? "1" : "0"); } catch (e) { /* 保存できなくても切り替わる */ }
   if (window.WorktreePrefs) WorktreePrefs.setBool("editor_vim", vimOn);
