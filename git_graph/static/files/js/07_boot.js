@@ -320,7 +320,9 @@ reloadBtn.onclick = () => {
   stageOverrides.clear();
   stageDirty = false;
   entryInfo = {};
-  Promise.resolve(restoreFromUrl(true)).then(refreshWipCommitPanel).finally(() => {
+  Promise.resolve(restoreFromUrl(true))
+    .then(() => refreshRefLabels())  // HEAD が動いていたら左上のブランチ / タグ名も取り直す
+    .then(refreshWipCommitPanel).finally(() => {
     treeEl.scrollTop = keep.tree; mainEl.scrollTop = keep.main;
     reloadBtn.disabled = false;
   });
