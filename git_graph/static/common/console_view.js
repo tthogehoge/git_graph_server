@@ -353,6 +353,15 @@ const ConsoleView = (function () {
         return;
       }
       if (ev.target.closest(".console-tab-add")) addTab();
+      const stopBtn = ev.target.closest(".consoleStopBtn");
+      if (stopBtn && root.contains(stopBtn)) {
+        const panel = stopBtn.closest(".console-panel");
+        const tb = byKey(Number(panel.dataset.key));
+        if (tb && tb.id && tb.running) {
+          postJson("/api/console-stop", {id: tb.id}).catch(() => {});
+        }
+        return;
+      }
       const mainBtn = ev.target.closest(".consoleMainBtn");
       if (mainBtn && root.contains(mainBtn)) {
         const panel = mainBtn.closest(".console-panel");
