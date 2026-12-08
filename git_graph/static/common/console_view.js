@@ -4,8 +4,9 @@
 // タブを増やして、タブごとに別々のコマンドを実行できる (タブごとに入力・出力・実行状態を持つ)。
 // グラフ画面 (06_git_ops.js の showConsoleRun) とファイル表示 (07_boot.js の showOtherConsole) から、
 // 各自のコンテナに入れて使う: container.innerHTML = ConsoleView.html(); ConsoleView.bind(container);
-// 実行中のコマンドはサーバー側にあり、ジョブ番号をタブごとに sessionStorage に残すので、
-// 画面を切り替えたり再読み込みしたりしても、開き直せばタブごとの前回の出力を表示する。
+// 実行中のコマンドはサーバー側にあり、ジョブ番号をタブごとに localStorage に残すので、
+// 画面を切り替えたり再読み込みしたり、別ウインドウ複製から開いても、同じジョブを表示・停止できる。
+// (以前は sessionStorage だったが、複製ウインドウは session を共有しないため止められなかった。)
 const ConsoleView = (function () {
   const TABS_KEY = "gitGraphConsoleTabs";
   const OLD_JOB_KEY = "gitGraphConsoleJob";  // タブが無い時代の残り。引き継ぐために読む
@@ -105,22 +106,30 @@ const ConsoleView = (function () {
 
   function save() {
     try {
-      sessionStorage.setItem(TABS_KEY, JSON.stringify(
+      localStorage.setItem(TABS_KEY, JSON.stringify(
         tabs.map(tb => ({cmd: tb.cmd, id: tb.id, root: tb.root, running: tb.running}))
       ));
     } catch (e) { /* 残らなくても動く */ }
   }
 
-  // 前回開いていたときのタブを復元する (タブが無い時代の単一ジョブも引き継ぐ)
+  // 前回開いていたときのタブを復元する (タブが無い時代の単一ジョブ・sessionStorage 時代の残りも引き継ぐ)
   function load() {
     try {
-      const arr = JSON.parse(sessionStorage.getItem(TABS_KEY) || "null");
+      let raw = localStorage.getItem(TABS_KEY);
+      if (!raw) {
+        // sessionStorage 時代のデータを一度だけ引き継ぐ
+        raw = sessionStorage.getItem(TABS_KEY);
+        if (raw) {
+          try { localStorage.setItem(TABS_KEY, raw); } catch (e2) { /* 移行できなくても読む */ }
+        }
+      }
+      const arr = JSON.parse(raw || "null");
       if (Array.isArray(arr) && arr.length) {
         return arr.filter(x => x && typeof x === "object").map(x => ({
           cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""), running: !!x.running,
         }));
       }
-      const old = JSON.parse(sessionStorage.getItem(OLD_JOB_KEY) || "null");
+      const old = JSON.parse(localStorage.getItem(OLD_JOB_KEY) || sessionStorage.getItem(OLD_JOB_KEY) || "null");
       if (old && old.id) return [{cmd: "", id: Number(old.id) || null, root: String(old.root || "")}];
     } catch (e) { /* 残らなくても動く */ }
     return null;
@@ -269,7 +278,7 @@ const ConsoleView = (function () {
   // 実行中のタブの出力を追いかける。実行中のあいだ 0.4 秒ごとに取りに来る (サーバーは出力を溜めるだけ)。
   // 見えていないタブも同じ間隔で取りに来るので、タブを切り替えても出力は流れ続ける
   function pollOnce(mySeq) {
-    // 画面を離れているときもジョブを追い、sessionStorage の id を保つ。
+    // 画面を離れているときもジョブを追い、localStorage の id を保つ。
     // 戻って bind したときは offset=0 から読み直し、more が続く限り取り切る。
     if (seq !== mySeq) return;
     const jobs = tabs.filter(tb => tb.id);
@@ -351,7 +360,14 @@ const ConsoleView = (function () {
     }));
     activeKey = tabs[tabs.length - 1].key;
     save();  // 開き直したら前回の出力を先頭から出し直す (実行中でも重複は出ない)
-    tabs.forEach(makePanel);
+    tabs.forEach(tb => {
+      makePanel(tb);
+      // 復元した実行中タブは停止ボタンをすぐ出せる (ポーリング前でも止められる)
+      if (tb.running) {
+        const p = panelEl(tb.key);
+        if (p) setRunning(p, true, null);
+      }
+    });
     renderTabs();
     updateMainBtns();
     onSubmit = function (ev) {
@@ -372,7 +388,8 @@ const ConsoleView = (function () {
       if (stopBtn && root.contains(stopBtn)) {
         const panel = stopBtn.closest(".console-panel");
         const tb = byKey(Number(panel.dataset.key));
-        if (tb && tb.id && tb.running) {
+        // id があれば止める (running フラグが古い複製ウインドウでも動かす)
+        if (tb && tb.id) {
           postJson("/api/console-stop", {id: tb.id}).catch(() => {});
         }
         return;
