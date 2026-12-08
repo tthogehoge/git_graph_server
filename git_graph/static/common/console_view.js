@@ -18,6 +18,9 @@ const ConsoleView = (function () {
   let seq = 0;        // 表示を作り直したら古いポーリングを止める
   let timer = null;
   let rootEl = null;
+  let boundRoot = null;  // 前回 bind したコンテナ (再 bind 時にリスナーを外す)
+  let onSubmit = null;
+  let onClick = null;
 
   function esc(s) {
     return String(s).replace(/[&<>\"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -231,28 +234,35 @@ const ConsoleView = (function () {
     if (!tb || !panel || tb.running) return;
     const text = $(".consoleCmd", panel).value.trim();
     if (!text) return;
+    // 応答前に running を立てて、万一リスナーが二重でも二重起動しないようにする
     tb.cmd = text;
-    save();  // 起動応答前に画面を離れてもコマンドを残す
+    tb.running = true;
+    tb.more = true;
+    tb.tail = "";
+    save();
+    renderTabs();
+    setRunning(panel, true, null);
+    $(".consoleOut", panel).innerHTML = "";
+    updateMainBtns();
     postJson("/api/console-run", {cmd: text}).then(r => {
+      if (!tb.running) return;  // 起動中にタブを閉じた等
       tb.cmd = text;
       tb.id = r.id;
       tb.offset = 0;
       tb.root = r.root;
-      tb.running = true;
-      tb.more = true;
-      tb.tail = "";
+      save();
+      startPolling();
+    }).catch(e => {
+      tb.running = false;
+      tb.more = false;
       save();
       renderTabs();
       const p = panelEl(key);
       if (p) {
-        $(".consoleOut", p).innerHTML = "";
-        setRunning(p, true, null);
+        setRunning(p, false, null);
+        setStatus(p, t("console_start_error") + e.message);
       }
       updateMainBtns();
-      startPolling();
-    }).catch(e => {
-      const p = panelEl(key);
-      if (p) setStatus(p, t("console_start_error") + e.message);
     });
   }
 
@@ -326,6 +336,11 @@ const ConsoleView = (function () {
   function bind(root) {
     // root はページの本文コンテナ (画面を切り替えても本体は残る)。コンソール自身のルートを使って、
     // 別の画面を出しているあいだは「離れている」と判定できるようにする
+    // 同じコンテナに何度も bind されると submit/click が積み重なり、1回の実行で二重起動するので外す
+    if (boundRoot && onSubmit) {
+      boundRoot.removeEventListener("submit", onSubmit);
+      boundRoot.removeEventListener("click", onClick);
+    }
     rootEl = $("#consoleRun", root) || root;
     const bar = $("#consoleTabs", root), panels = $("#consolePanels", root);
     bar.innerHTML = "";
@@ -339,13 +354,13 @@ const ConsoleView = (function () {
     tabs.forEach(makePanel);
     renderTabs();
     updateMainBtns();
-    root.addEventListener("submit", ev => {
+    onSubmit = function (ev) {
       const form = ev.target.closest("form.console-form");
       if (!form || !root.contains(form)) return;
       ev.preventDefault();
       run(Number(form.closest(".console-panel").dataset.key));
-    });
-    root.addEventListener("click", ev => {
+    };
+    onClick = function (ev) {
       const tab = ev.target.closest(".console-tab");
       if (tab && root.contains(tab)) {
         if (ev.target.closest(".console-tab-close")) closeTab(Number(tab.dataset.key));
@@ -368,7 +383,10 @@ const ConsoleView = (function () {
         const cmd = $(".consoleCmd", panel).value.trim();
         if (cmd) setMainCmd(mainCmd() === cmd ? "" : cmd, panel);
       }
-    });
+    };
+    root.addEventListener("submit", onSubmit);
+    root.addEventListener("click", onClick);
+    boundRoot = root;
     if (tabs.some(tb => tb.id)) startPolling();  // 古いジョブは掃除済みかもしれない。そのときはエラーを出して止まる
   }
 
