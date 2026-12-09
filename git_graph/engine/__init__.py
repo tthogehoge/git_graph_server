@@ -42,7 +42,7 @@ WRITE_OPS = {
 }
 IGNORED = {
     "/api/shutdown", "/api/restart", "/api/commit-graph",
-    "/api/console-run", "/api/console-stop",  # バックグラウンドコマンド。何をするか分からないので、元に戻す対象にしない
+    "/api/console-run", "/api/console-stop", "/api/console-dismiss",  # バックグラウンドコマンド。何をするか分からないので、元に戻す対象にしない
     "/api/open-editor", "/api/open-diff", "/api/file-copy", "/api/submodule-open", "/api/dup-window",  # リポジトリを変更しない
     "/api/submodule-update", "/api/submodule-fetch",  # submodule の中身は別のリポジトリなので、元に戻す対象外
     "/api/find-equivalent-parents", "/api/find-equivalent-branch",  # POST だが読み取りだけ

@@ -225,7 +225,8 @@ const ConsoleView = (function () {
     const i = tabs.findIndex(tb => tb.key === key);
     if (i < 0) return;
     const tb = tabs[i];
-    if (tb.id) postJson("/api/console-stop", {id: tb.id}).catch(() => {});  // 実行中なら止めてから消す
+    // サーバー一覧からも外す (stop だけだと他ブラウザでタブが復活する)
+    if (tb.id) postJson("/api/console-dismiss", {id: tb.id}).catch(() => {});
     const panel = panelEl(key);
     if (panel) panel.remove();
     tabs.splice(i, 1);

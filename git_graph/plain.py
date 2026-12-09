@@ -39,8 +39,8 @@ PLAIN_GET_OK = {"/api/tree", "/api/tree-log", "/api/file", "/api/repo-grep", "/a
 # フォルダで使える POST API
 PLAIN_POST_OK = {
     "/api/file-save", "/api/file-upload", "/api/file-create", "/api/dir-create", "/api/file-move",
-    "/api/files-copy", "/api/files-delete", "/api/console-run", "/api/console-stop", "/api/dup-window",
-    "/api/open-editor", "/api/shutdown", "/api/restart",
+    "/api/files-copy", "/api/files-delete", "/api/console-run", "/api/console-stop", "/api/console-dismiss",
+    "/api/dup-window", "/api/open-editor", "/api/shutdown", "/api/restart",
 }
 
 

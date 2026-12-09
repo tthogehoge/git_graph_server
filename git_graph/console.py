@@ -141,7 +141,7 @@ def api_console_output(q):
 
 @route("/api/console-stop", method="POST")
 def api_console_stop(body):
-    """実行中のコマンドを止める (まず終了要求、KILL_WAIT 秒たっても終わらなければ強制終了)。"""
+    """実行中のコマンドを止める (まず終了要求、KILL_WAIT 秒たっても終わらなければ強制終了)。一覧には残す。"""
     job = _get(int(body.get("id") or 0))
     if job["proc"].poll() is None:
         _kill(job, signal.SIGTERM)
@@ -149,4 +149,35 @@ def api_console_stop(body):
     return {"ok": True}
 
 
-__all__ = ["api_console_jobs", "api_console_output", "api_console_run", "api_console_stop"]
+@route("/api/console-dismiss", method="POST")
+def api_console_dismiss(body):
+    """タブを閉じたとき。実行中なら止め、サーバーの一覧から外す (他ブラウザでも復活しない)。"""
+    try:
+        job_id = int(body.get("id") or 0)
+    except (TypeError, ValueError):
+        raise ValueError("bad id")
+    with _lock:
+        job = _jobs.pop(job_id, None)
+    if job is None:
+        return {"ok": True}
+    if job["proc"].poll() is None:
+        _kill(job, signal.SIGTERM)
+
+        def finish():
+            time.sleep(KILL_WAIT)
+            _kill(job, signal.SIGKILL)
+            try:
+                os.unlink(job["path"])
+            except OSError:
+                pass
+
+        threading.Thread(target=finish, daemon=True).start()
+    else:
+        try:
+            os.unlink(job["path"])
+        except OSError:
+            pass
+    return {"ok": True}
+
+
+__all__ = ["api_console_dismiss", "api_console_jobs", "api_console_output", "api_console_run", "api_console_stop"]
