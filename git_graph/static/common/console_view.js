@@ -5,10 +5,10 @@
 // グラフ画面 (06_git_ops.js の showConsoleRun) とファイル表示 (07_boot.js の showOtherConsole) から、
 // 各自のコンテナに入れて使う: container.innerHTML = ConsoleView.html(); ConsoleView.bind(container);
 // ジョブ本体はサーバーの _jobs (/api/console-jobs) にあり、別 PC・別ブラウザからも同じ一覧を表示・停止できる。
-// localStorage は未実行の下書きタブや表示の補助用。ジョブの有無はサーバーを正とする。
+// localStorage には「未実行の下書き」(id なし) だけ残す。ジョブ id を local に残すと、閉じたあとも
+// 他端末で復活したり、サーバー一覧と二重になったりするため。
 const ConsoleView = (function () {
   const TABS_KEY = "gitGraphConsoleTabs";
-  const OLD_JOB_KEY = "gitGraphConsoleJob";  // タブが無い時代の残り。引き継ぐために読む
   let tabs = [];     // タブごとの状態: {key, cmd, id, offset, root, running, tail}
                      //   id: サーバー側のジョブ番号 (まだ実行していないなら null)
                      //   offset: そこまで受け取った出力のバイト数、root: 実行ディレクトリ
@@ -105,19 +105,20 @@ const ConsoleView = (function () {
   }
 
   function save() {
+    // 下書きだけ残す (id 付きジョブはサーバーが正。残すと閉じたタブの復活や二重化の原因になる)
     try {
-      localStorage.setItem(TABS_KEY, JSON.stringify(
-        tabs.map(tb => ({cmd: tb.cmd, id: tb.id, root: tb.root, running: tb.running}))
-      ));
+      const drafts = tabs
+        .filter(tb => !tb.id && !tb.running)
+        .map(tb => ({cmd: String(tb.cmd || "")}));
+      localStorage.setItem(TABS_KEY, JSON.stringify(drafts));
     } catch (e) { /* 残らなくても動く */ }
   }
 
-  // 前回開いていたときのタブを復元する (タブが無い時代の単一ジョブ・sessionStorage 時代の残りも引き継ぐ)
-  function load() {
+  // 下書きタブだけ復元する (ジョブ id は読まない)
+  function loadDrafts() {
     try {
       let raw = localStorage.getItem(TABS_KEY);
       if (!raw) {
-        // sessionStorage 時代のデータを一度だけ引き継ぐ
         raw = sessionStorage.getItem(TABS_KEY);
         if (raw) {
           try { localStorage.setItem(TABS_KEY, raw); } catch (e2) { /* 移行できなくても読む */ }
@@ -126,13 +127,11 @@ const ConsoleView = (function () {
       const arr = JSON.parse(raw || "null");
       if (Array.isArray(arr) && arr.length) {
         return arr.filter(x => x && typeof x === "object").map(x => ({
-          cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""), running: !!x.running,
+          cmd: String(x.cmd || ""),
         }));
       }
-      const old = JSON.parse(localStorage.getItem(OLD_JOB_KEY) || sessionStorage.getItem(OLD_JOB_KEY) || "null");
-      if (old && old.id) return [{cmd: "", id: Number(old.id) || null, root: String(old.root || "")}];
     } catch (e) { /* 残らなくても動く */ }
-    return null;
+    return [];
   }
 
   // ファイル表示の URL。絶対パスなら実行ディレクトリ (root) から相対パスに直し、リポジトリの外なら null
@@ -342,53 +341,18 @@ const ConsoleView = (function () {
     pollOnce(++seq);
   }
 
-  // サーバーのジョブ一覧を正としてタブを組み直す。下書き (id なし) は残す。
-  function applyServerJobs(jobs) {
-    if (!rootEl || !rootEl.isConnected) return;
-    const list = Array.isArray(jobs) ? jobs : [];
-    const drafts = tabs.filter(tb => !tb.id);
-    const prevActiveId = (byKey(activeKey) || {}).id || null;
-    const byId = new Map();
-    tabs.forEach(tb => { if (tb.id) byId.set(tb.id, tb); });
-    const next = [];
-    const seen = new Set();
-    // 以前からある id は順序を保ちつつサーバー状態で更新
-    tabs.forEach(tb => {
-      if (!tb.id) return;
-      const sj = list.find(j => Number(j.id) === Number(tb.id));
-      if (!sj) return;  // サーバーから消えたジョブは捨てる
-      tb.cmd = String(sj.cmd || tb.cmd || "");
-      tb.root = String(sj.root || tb.root || "");
-      tb.running = !!sj.running;
-      tb.offset = 0;
-      tb.more = true;
-      tb.tail = "";
-      next.push(tb);
-      seen.add(Number(tb.id));
-    });
-    // サーバーにあってローカルに無いジョブ (別 PC で起動したものなど) を追加
-    list.forEach(sj => {
-      const id = Number(sj.id);
-      if (!id || seen.has(id)) return;
-      next.push({
-        key: ++uid, cmd: String(sj.cmd || ""), id: id, root: String(sj.root || ""),
-        offset: 0, running: !!sj.running, more: true, tail: "",
-      });
-      seen.add(id);
-    });
-    drafts.forEach(d => next.push(d));
-    if (!next.length) {
-      next.push({key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, more: false, tail: ""});
-    }
-    tabs = next;
-    if (prevActiveId) {
-      const keep = tabs.find(tb => Number(tb.id) === Number(prevActiveId));
-      activeKey = keep ? keep.key : tabs[tabs.length - 1].key;
-    } else {
-      activeKey = tabs[tabs.length - 1].key;
-    }
+  // パネルを作り直して描画する
+  function remountTabs(preferId, preferKey) {
     const panels = $("#consolePanels", rootEl);
     if (panels) panels.innerHTML = "";
+    if (preferId != null) {
+      const keep = tabs.find(tb => Number(tb.id) === Number(preferId));
+      if (keep) activeKey = keep.key;
+    } else if (preferKey != null && byKey(preferKey)) {
+      activeKey = preferKey;
+    } else if (!byKey(activeKey)) {
+      activeKey = tabs[tabs.length - 1].key;
+    }
     tabs.forEach(tb => {
       makePanel(tb);
       if (tb.running) {
@@ -399,10 +363,74 @@ const ConsoleView = (function () {
     renderTabs();
     updateMainBtns();
     save();
-    if (tabs.some(tb => tb.id)) startPolling();
+    if (tabs.some(tb => tb.id || tb.running)) startPolling();
   }
 
-  // 表示を結び付ける。サーバーのジョブ一覧を取り、無ければ local の下書きを出す
+  // サーバーのジョブ一覧を正としてタブを組み直す。
+  // - ジョブは id ごとに最大 1 タブ
+  // - 起動直後 (id 未取得) のタブは残し、同じ cmd の新規ジョブに結びつける
+  // - 下書きはサーバーに同じ cmd のジョブがある場合は捨てて二重表示を防ぐ
+  function applyServerJobs(jobs) {
+    if (!rootEl || !rootEl.isConnected) return;
+    const list = Array.isArray(jobs) ? jobs : [];
+    const prevActiveId = (byKey(activeKey) || {}).id || null;
+    const prevActiveKey = activeKey;
+    const byId = new Map();
+    tabs.forEach(tb => { if (tb.id) byId.set(Number(tb.id), tb); });
+    const pending = tabs.filter(tb => !tb.id && tb.running);  // 起動要求中
+    const next = [];
+    const seen = new Set();
+
+    list.forEach(sj => {
+      const id = Number(sj.id);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      let tb = byId.get(id);
+      if (!tb) {
+        // 起動直後タブに同じコマンドがあれば、それをこのジョブに昇格 (二重タブ防止)
+        const cmd = String(sj.cmd || "");
+        const pi = pending.findIndex(p => String(p.cmd || "") === cmd);
+        if (pi >= 0) {
+          tb = pending.splice(pi, 1)[0];
+          tb.id = id;
+        }
+      }
+      if (tb) {
+        tb.cmd = String(sj.cmd || tb.cmd || "");
+        tb.root = String(sj.root || tb.root || "");
+        tb.running = !!sj.running;
+        // 既存タブは offset を維持 (毎回 0 に戻すと出力の取り直しでチラつく)
+        if (tb.offset == null) tb.offset = 0;
+        tb.more = true;
+        next.push(tb);
+      } else {
+        next.push({
+          key: ++uid, cmd: String(sj.cmd || ""), id: id, root: String(sj.root || ""),
+          offset: 0, running: !!sj.running, more: true, tail: "",
+        });
+      }
+    });
+
+    // まだ id が付いていない起動中タブ
+    pending.forEach(p => next.push(p));
+
+    // 下書き: サーバーに同じ cmd のジョブがあるものは捨てる
+    const serverCmds = new Set(list.map(j => String(j.cmd || "").trim()).filter(Boolean));
+    const drafts = tabs.filter(tb => !tb.id && !tb.running);
+    drafts.forEach(d => {
+      const c = String(d.cmd || "").trim();
+      if (c && serverCmds.has(c)) return;
+      next.push(d);
+    });
+
+    if (!next.length) {
+      next.push({key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, more: false, tail: ""});
+    }
+    tabs = next;
+    remountTabs(prevActiveId, prevActiveKey);
+  }
+
+  // 表示を結び付ける。下書きを先に出し、サーバーのジョブ一覧で組み直す
   function bind(root) {
     // root はページの本文コンテナ (画面を切り替えても本体は残る)。コンソール自身のルートを使って、
     // 別の画面を出しているあいだは「離れている」と判定できるようにする
@@ -416,19 +444,14 @@ const ConsoleView = (function () {
     const bar = $("#consoleTabs", root), panels = $("#consolePanels", root);
     bar.innerHTML = "";
     panels.innerHTML = "";
-    // まずは local の下書きを出しておき、サーバー一覧が来たら組み直す
-    tabs = (load() || [{}]).map(x => ({
-      key: ++uid, cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
-      offset: 0, running: !!x.running, more: true, tail: "",
+    // 下書きのみ (ジョブ id は local から復元しない)
+    const draftSrc = loadDrafts();
+    tabs = (draftSrc.length ? draftSrc : [{cmd: ""}]).map(x => ({
+      key: ++uid, cmd: String(x.cmd || ""), id: null, root: "",
+      offset: 0, running: false, more: false, tail: "",
     }));
     activeKey = tabs[tabs.length - 1].key;
-    tabs.forEach(tb => {
-      makePanel(tb);
-      if (tb.running) {
-        const p = panelEl(tb.key);
-        if (p) setRunning(p, true, null);
-      }
-    });
+    tabs.forEach(makePanel);
     renderTabs();
     updateMainBtns();
     onSubmit = function (ev) {
@@ -449,7 +472,6 @@ const ConsoleView = (function () {
       if (stopBtn && root.contains(stopBtn)) {
         const panel = stopBtn.closest(".console-panel");
         const tb = byKey(Number(panel.dataset.key));
-        // id があれば止める (running フラグが古い複製ウインドウでも動かす)
         if (tb && tb.id) {
           postJson("/api/console-stop", {id: tb.id}).catch(() => {});
         }
@@ -465,15 +487,13 @@ const ConsoleView = (function () {
     root.addEventListener("submit", onSubmit);
     root.addEventListener("click", onClick);
     boundRoot = root;
-    if (tabs.some(tb => tb.id)) startPolling();
-    // サーバー内のジョブ一覧を正とする (別 PC から起動した分も見える)
     fetch("/api/console-jobs")
       .then(r => r.ok ? r.json() : r.text().then(x => { throw new Error(x || r.status); }))
       .then(data => {
         if (myGen !== bindGen) return;
         applyServerJobs(data.jobs || []);
       })
-      .catch(() => { /* 取れなければ local のまま */ });
+      .catch(() => { /* 取れなければ下書きのまま */ });
   }
 
   // メインのコマンドを実行する (メニューバーの実行ボタン)。同じコマンドのタブがあればそこでやり直し、
