@@ -105,16 +105,17 @@ const ConsoleView = (function () {
   }
 
   function save() {
-    // 下書きだけ残す (id 付きジョブはサーバーが正。残すと閉じたタブの復活や二重化の原因になる)
+    // 入力中の下書きだけ残す (空タブは残さない。残すとジョブがあるときも空タブが毎回出てくる)
+    // id 付きジョブはサーバーが正
     try {
       const drafts = tabs
-        .filter(tb => !tb.id && !tb.running)
-        .map(tb => ({cmd: String(tb.cmd || "")}));
+        .filter(tb => !tb.id && !tb.running && String(tb.cmd || "").trim())
+        .map(tb => ({cmd: String(tb.cmd || "").trim()}));
       localStorage.setItem(TABS_KEY, JSON.stringify(drafts));
     } catch (e) { /* 残らなくても動く */ }
   }
 
-  // 下書きタブだけ復元する (ジョブ id は読まない)
+  // 入力のある下書きだけ復元する (空・ジョブ id は読まない)
   function loadDrafts() {
     try {
       let raw = localStorage.getItem(TABS_KEY);
@@ -126,9 +127,9 @@ const ConsoleView = (function () {
       }
       const arr = JSON.parse(raw || "null");
       if (Array.isArray(arr) && arr.length) {
-        return arr.filter(x => x && typeof x === "object").map(x => ({
-          cmd: String(x.cmd || ""),
-        }));
+        return arr
+          .filter(x => x && typeof x === "object" && String(x.cmd || "").trim())
+          .map(x => ({cmd: String(x.cmd || "").trim()}));
       }
     } catch (e) { /* 残らなくても動く */ }
     return [];
@@ -414,15 +415,16 @@ const ConsoleView = (function () {
     // まだ id が付いていない起動中タブ
     pending.forEach(p => next.push(p));
 
-    // 下書き: サーバーに同じ cmd のジョブがあるものは捨てる
+    // 下書き: 空は捨てる。サーバーに同じ cmd のジョブがあるものも捨てる
     const serverCmds = new Set(list.map(j => String(j.cmd || "").trim()).filter(Boolean));
     const drafts = tabs.filter(tb => !tb.id && !tb.running);
     drafts.forEach(d => {
       const c = String(d.cmd || "").trim();
-      if (c && serverCmds.has(c)) return;
+      if (!c || serverCmds.has(c)) return;
       next.push(d);
     });
 
+    // 空タブは「何も無いとき」だけ 1 枚。ジョブや下書きがあるのに足さない
     if (!next.length) {
       next.push({key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, more: false, tail: ""});
     }
