@@ -4,9 +4,8 @@
 // タブを増やして、タブごとに別々のコマンドを実行できる (タブごとに入力・出力・実行状態を持つ)。
 // グラフ画面 (06_git_ops.js の showConsoleRun) とファイル表示 (07_boot.js の showOtherConsole) から、
 // 各自のコンテナに入れて使う: container.innerHTML = ConsoleView.html(); ConsoleView.bind(container);
-// 実行中のコマンドはサーバー側にあり、ジョブ番号をタブごとに localStorage に残すので、
-// 画面を切り替えたり再読み込みしたり、別ウインドウ複製から開いても、同じジョブを表示・停止できる。
-// (以前は sessionStorage だったが、複製ウインドウは session を共有しないため止められなかった。)
+// ジョブ本体はサーバーの _jobs (/api/console-jobs) にあり、別 PC・別ブラウザからも同じ一覧を表示・停止できる。
+// localStorage は未実行の下書きタブや表示の補助用。ジョブの有無はサーバーを正とする。
 const ConsoleView = (function () {
   const TABS_KEY = "gitGraphConsoleTabs";
   const OLD_JOB_KEY = "gitGraphConsoleJob";  // タブが無い時代の残り。引き継ぐために読む
@@ -17,6 +16,7 @@ const ConsoleView = (function () {
   let activeKey = 0;  // 開いているタブ
   let uid = 0;        // タブの番号 (タブを消してもずれないように)
   let seq = 0;        // 表示を作り直したら古いポーリングを止める
+  let bindGen = 0;    // bind の世代 (非同期の jobs 取得が古い bind に効かないようにする)
   let timer = null;
   let rootEl = null;
   let boundRoot = null;  // 前回 bind したコンテナ (再 bind 時にリスナーを外す)
@@ -341,7 +341,67 @@ const ConsoleView = (function () {
     pollOnce(++seq);
   }
 
-  // 表示を結び付ける。前回のタブを復元し、実行中ならその続き、終わっていれば出力全体を出す
+  // サーバーのジョブ一覧を正としてタブを組み直す。下書き (id なし) は残す。
+  function applyServerJobs(jobs) {
+    if (!rootEl || !rootEl.isConnected) return;
+    const list = Array.isArray(jobs) ? jobs : [];
+    const drafts = tabs.filter(tb => !tb.id);
+    const prevActiveId = (byKey(activeKey) || {}).id || null;
+    const byId = new Map();
+    tabs.forEach(tb => { if (tb.id) byId.set(tb.id, tb); });
+    const next = [];
+    const seen = new Set();
+    // 以前からある id は順序を保ちつつサーバー状態で更新
+    tabs.forEach(tb => {
+      if (!tb.id) return;
+      const sj = list.find(j => Number(j.id) === Number(tb.id));
+      if (!sj) return;  // サーバーから消えたジョブは捨てる
+      tb.cmd = String(sj.cmd || tb.cmd || "");
+      tb.root = String(sj.root || tb.root || "");
+      tb.running = !!sj.running;
+      tb.offset = 0;
+      tb.more = true;
+      tb.tail = "";
+      next.push(tb);
+      seen.add(Number(tb.id));
+    });
+    // サーバーにあってローカルに無いジョブ (別 PC で起動したものなど) を追加
+    list.forEach(sj => {
+      const id = Number(sj.id);
+      if (!id || seen.has(id)) return;
+      next.push({
+        key: ++uid, cmd: String(sj.cmd || ""), id: id, root: String(sj.root || ""),
+        offset: 0, running: !!sj.running, more: true, tail: "",
+      });
+      seen.add(id);
+    });
+    drafts.forEach(d => next.push(d));
+    if (!next.length) {
+      next.push({key: ++uid, cmd: "", id: null, offset: 0, root: "", running: false, more: false, tail: ""});
+    }
+    tabs = next;
+    if (prevActiveId) {
+      const keep = tabs.find(tb => Number(tb.id) === Number(prevActiveId));
+      activeKey = keep ? keep.key : tabs[tabs.length - 1].key;
+    } else {
+      activeKey = tabs[tabs.length - 1].key;
+    }
+    const panels = $("#consolePanels", rootEl);
+    if (panels) panels.innerHTML = "";
+    tabs.forEach(tb => {
+      makePanel(tb);
+      if (tb.running) {
+        const p = panelEl(tb.key);
+        if (p) setRunning(p, true, null);
+      }
+    });
+    renderTabs();
+    updateMainBtns();
+    save();
+    if (tabs.some(tb => tb.id)) startPolling();
+  }
+
+  // 表示を結び付ける。サーバーのジョブ一覧を取り、無ければ local の下書きを出す
   function bind(root) {
     // root はページの本文コンテナ (画面を切り替えても本体は残る)。コンソール自身のルートを使って、
     // 別の画面を出しているあいだは「離れている」と判定できるようにする
@@ -350,19 +410,19 @@ const ConsoleView = (function () {
       boundRoot.removeEventListener("submit", onSubmit);
       boundRoot.removeEventListener("click", onClick);
     }
+    const myGen = ++bindGen;
     rootEl = $("#consoleRun", root) || root;
     const bar = $("#consoleTabs", root), panels = $("#consolePanels", root);
     bar.innerHTML = "";
     panels.innerHTML = "";
+    // まずは local の下書きを出しておき、サーバー一覧が来たら組み直す
     tabs = (load() || [{}]).map(x => ({
       key: ++uid, cmd: String(x.cmd || ""), id: Number(x.id) || null, root: String(x.root || ""),
-      offset: 0, running: !!x.running, more: true, tail: "",  // more:true で終了済みでも出力を取りに行く
+      offset: 0, running: !!x.running, more: true, tail: "",
     }));
     activeKey = tabs[tabs.length - 1].key;
-    save();  // 開き直したら前回の出力を先頭から出し直す (実行中でも重複は出ない)
     tabs.forEach(tb => {
       makePanel(tb);
-      // 復元した実行中タブは停止ボタンをすぐ出せる (ポーリング前でも止められる)
       if (tb.running) {
         const p = panelEl(tb.key);
         if (p) setRunning(p, true, null);
@@ -404,7 +464,15 @@ const ConsoleView = (function () {
     root.addEventListener("submit", onSubmit);
     root.addEventListener("click", onClick);
     boundRoot = root;
-    if (tabs.some(tb => tb.id)) startPolling();  // 古いジョブは掃除済みかもしれない。そのときはエラーを出して止まる
+    if (tabs.some(tb => tb.id)) startPolling();
+    // サーバー内のジョブ一覧を正とする (別 PC から起動した分も見える)
+    fetch("/api/console-jobs")
+      .then(r => r.ok ? r.json() : r.text().then(x => { throw new Error(x || r.status); }))
+      .then(data => {
+        if (myGen !== bindGen) return;
+        applyServerJobs(data.jobs || []);
+      })
+      .catch(() => { /* 取れなければ local のまま */ });
   }
 
   // メインのコマンドを実行する (メニューバーの実行ボタン)。同じコマンドのタブがあればそこでやり直し、

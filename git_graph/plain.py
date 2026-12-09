@@ -49,7 +49,7 @@ def plain_get(path):
     stub = PLAIN_GET.get(path)
     if stub is not None:
         return stub
-    if path in PLAIN_GET_OK or not path.startswith("/api/") or path == "/api/console-output":
+    if path in PLAIN_GET_OK or not path.startswith("/api/") or path in ("/api/console-output", "/api/console-jobs"):
         return None  # そのまま処理する
 
     def unavailable(q):

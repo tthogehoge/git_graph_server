@@ -5,6 +5,7 @@
 # プロセスはサーバーと同じユーザーで、シェル経由 (パイプ・リダイレクトも使える) で動く。
 # 書き込み API なので --read-only やリモートからは使えず、undo 履歴にも積まない (コマンドが
 # 何をするか分からないので、元に戻す対象にしない)。
+# ジョブ一覧はサーバー内の _jobs にあり、/api/console-jobs で別 PC からも同じ一覧を取れる。
 import os
 import signal
 import subprocess
@@ -19,7 +20,7 @@ KEEP_JOBS = 16  # 終了したジョブの結果を残す数 (古いものから
 OUTPUT_CHUNK = 256 * 1024  # /api/console-output の 1 回の応答で返す最大バイト数
 KILL_WAIT = 5.0  # 停止要求後、強制終了するまでの待ち時間 (秒)
 
-_jobs = {}  # ジョブ番号 -> {proc, path, cmd}
+_jobs = {}  # ジョブ番号 -> {proc, path, cmd, root}
 _seq = [0]
 _lock = threading.Lock()  # _jobs と _seq の更新 (ThreadingHTTPServer で並列に呼ばれるため)
 
@@ -70,6 +71,7 @@ def api_console_run(body):
     if not isinstance(cmd, str) or not cmd.strip():
         raise ValueError("bad cmd")
     cmd = cmd.strip()
+    root = os.path.realpath(state.REPO)
     with _lock:
         _cleanup_locked()
         _seq[0] += 1
@@ -87,8 +89,27 @@ def api_console_run(body):
         raise UserError("console_start_failed", error=str(e))
     out.close()  # 書くのは子プロセスだけ
     with _lock:
-        _jobs[n] = {"proc": proc, "path": path, "cmd": cmd}
-    return {"id": n, "root": os.path.realpath(state.REPO)}
+        _jobs[n] = {"proc": proc, "path": path, "cmd": cmd, "root": root}
+    return {"id": n, "root": root}
+
+
+@route("/api/console-jobs")
+def api_console_jobs(q):
+    """サーバーが保持しているジョブ一覧 (実行中 + 最近終了した分)。別 PC からも同じ一覧が見える。"""
+    with _lock:
+        _cleanup_locked()
+        items = []
+        for n in sorted(_jobs.keys()):
+            job = _jobs[n]
+            running = job["proc"].poll() is None
+            items.append({
+                "id": n,
+                "cmd": job["cmd"],
+                "running": running,
+                "exit": None if running else job["proc"].returncode,
+                "root": job.get("root") or os.path.realpath(state.REPO),
+            })
+    return {"jobs": items}
 
 
 @route("/api/console-output")
@@ -128,4 +149,4 @@ def api_console_stop(body):
     return {"ok": True}
 
 
-__all__ = ["api_console_output", "api_console_run", "api_console_stop"]
+__all__ = ["api_console_jobs", "api_console_output", "api_console_run", "api_console_stop"]
