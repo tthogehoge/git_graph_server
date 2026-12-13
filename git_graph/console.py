@@ -5,7 +5,8 @@
 # プロセスはサーバーと同じユーザーで、シェル経由 (パイプ・リダイレクトも使える) で動く。
 # 書き込み API なので --read-only やリモートからは使えず、undo 履歴にも積まない (コマンドが
 # 何をするか分からないので、元に戻す対象にしない)。
-# ジョブ一覧はサーバー内の _jobs にあり、/api/console-jobs で別 PC からも同じ一覧を取れる。
+# ジョブ本体は _jobs、タブとして開いている id は _open。
+# /api/console-jobs は _open だけ返すので、終了済みが溜まってもリロードのたびにタブが増えない。
 import os
 import signal
 import subprocess
@@ -21,8 +22,9 @@ OUTPUT_CHUNK = 256 * 1024  # /api/console-output の 1 回の応答で返す最�
 KILL_WAIT = 5.0  # 停止要求後、強制終了するまでの待ち時間 (秒)
 
 _jobs = {}  # ジョブ番号 -> {proc, path, cmd, root}
+_open = set()  # タブとして開いているジョブ番号 (閉じるまで終了後も残す)
 _seq = [0]
-_lock = threading.Lock()  # _jobs と _seq の更新 (ThreadingHTTPServer で並列に呼ばれるため)
+_lock = threading.Lock()  # _jobs / _open / _seq の更新 (ThreadingHTTPServer で並列に呼ばれるため)
 
 
 def _cleanup_locked():
@@ -30,6 +32,7 @@ def _cleanup_locked():
     done = sorted(n for n, job in _jobs.items() if job["proc"].poll() is not None)
     for n in done[:max(0, len(done) - KEEP_JOBS)]:
         job = _jobs.pop(n)
+        _open.discard(n)
         try:
             os.unlink(job["path"])
         except OSError:
@@ -90,17 +93,25 @@ def api_console_run(body):
     out.close()  # 書くのは子プロセスだけ
     with _lock:
         _jobs[n] = {"proc": proc, "path": path, "cmd": cmd, "root": root}
+        _open.add(n)  # タブ一覧に出す (閉じるまで終了後も残る)
     return {"id": n, "root": root}
 
 
 @route("/api/console-jobs")
 def api_console_jobs(q):
-    """サーバーが保持しているジョブ一覧 (実行中 + 最近終了した分)。別 PC からも同じ一覧が見える。"""
+    """開いているタブ用のジョブ一覧。実行開始で入り、タブを閉じるまで残る。終了済みの履歴は出さない。"""
     with _lock:
         _cleanup_locked()
+        # 実行中は必ずタブに出す (パッチ適用前から動いている分も含む)
+        for n, job in _jobs.items():
+            if job["proc"].poll() is None:
+                _open.add(n)
+        _open.intersection_update(_jobs.keys())
         items = []
-        for n in sorted(_jobs.keys()):
-            job = _jobs[n]
+        for n in sorted(_open):
+            job = _jobs.get(n)
+            if job is None:
+                continue
             running = job["proc"].poll() is None
             items.append({
                 "id": n,
@@ -151,12 +162,13 @@ def api_console_stop(body):
 
 @route("/api/console-dismiss", method="POST")
 def api_console_dismiss(body):
-    """タブを閉じたとき。実行中なら止め、サーバーの一覧から外す (他ブラウザでも復活しない)。"""
+    """タブを閉じたとき。実行中なら止め、タブ一覧とジョブから外す (リロードや他ブラウザでも復活しない)。"""
     try:
         job_id = int(body.get("id") or 0)
     except (TypeError, ValueError):
         raise ValueError("bad id")
     with _lock:
+        _open.discard(job_id)
         job = _jobs.pop(job_id, None)
     if job is None:
         return {"ok": True}
