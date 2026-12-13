@@ -90,7 +90,10 @@ function statusBadge(e, path) {  // WIP は作業ツリー状態または比較�
   return '<span class="st ' + (ST_CLASS[e.st] || "stM") + '" title="' + esc(tip) + '">' + esc(e.st) + '</span>';
 }
 // submodule (type "commit") は、ファイルではなく別のリポジトリ。クリックで、別のプロセスのファイル表示を開く
-function entryIcon(e) { return e.type === "tree" ? "📁" : e.type === "commit" ? "🔗" : "📄"; }
+function entryIcon(e) {
+  const icon = e.type === "tree" ? "📁" : e.type === "commit" ? "🔗" : "📄";
+  return '<span class="entry-icon" aria-hidden="true">' + icon + '</span>';
+}
 function entryTip(e) { return e.type === "commit" ? ' title="' + esc(t(isWip ? "submodule_entry_tip_wip" : "submodule_entry_tip")) + '"' : ""; }
 function submoduleBadge(e) { return e.type === "commit" ? ' <span class="sm-badge">' + esc(t("submodule_entry")) + '</span>' : ""; }
 function smMsg(text, ok, url) {

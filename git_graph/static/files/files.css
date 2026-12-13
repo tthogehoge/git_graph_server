@@ -17,6 +17,7 @@
   .entry.selected { background: #d0e3ff; outline: 1px solid #8ab4f8; }
   /* 左のツリー: 展開の印・右ペインで開くアイコン・右ペインで開いているフォルダ・選択した行・ドラッグ&ドロップ */
   .entry .twisty { flex: none; width: 1em; text-align: center; color: #666; user-select: none; }
+  .entry-icon { user-select: none; }
   .entry.root { font-weight: bold; }
   .entry .open-right { flex: none; margin: 0; padding: 0 5px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: #06c; font: inherit; line-height: 1.3; cursor: pointer; }
   .entry .open-right:hover, .entry .open-right:focus-visible { background: #dbe8ff; border-color: #8ab4f8; }

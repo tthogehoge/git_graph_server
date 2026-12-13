@@ -579,7 +579,7 @@ content.addEventListener("click", ev => {
   }
   const dirRow = ev.target.closest("tr.dir-log-row");
   if (dirRow && !currentFile) {
-    // ディレクトリの一覧: Ctrl / Shift は multi 選択、通常クリックは開く
+    // ディレクトリの一覧: Ctrl / Shift は multi 選択、通常クリックは開く。アイコンは選択のみ
     const path = dirRow.dataset.path, type = dirRow.dataset.type;
     if (selMultiEnabled() && (ev.ctrlKey || ev.metaKey) && typeof ctrlToggleMulti === "function") {
       ev.preventDefault();
@@ -595,6 +595,7 @@ content.addEventListener("click", ev => {
     }
     if (sideMulti.size) { sideMulti.clear(); applySideMulti(); }
     selectEntry(dirRow);
+    if (ev.target.closest(".entry-icon")) return;
     openEntry(path, type);
     return;
   }

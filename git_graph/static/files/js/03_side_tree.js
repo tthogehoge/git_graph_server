@@ -186,7 +186,7 @@ function shiftSelectMulti(row, rows) {
   return true;
 }
 
-// ---- クリック: フォルダは展開 / 折りたたみ、ファイルは右ペインに開く。アイコン: 右ペインで開く。Ctrl / ⌘ + クリック: 選択に加える / 外す。Shift + クリック: 範囲を選ぶ ----
+// ---- クリック: フォルダは展開 / 折りたたみ、ファイルは右ペインに開く。アイコン (.entry-icon) は選択のみ。↗: 右ペインで開く。Ctrl / ⌘ + クリック: 選択に加える / 外す。Shift + クリック: 範囲を選ぶ ----
 list.addEventListener("click", ev => {
   const row = ev.target.closest(".entry");
   if (!row) return;
@@ -210,6 +210,8 @@ list.addEventListener("click", ev => {
   selectEntry(row);
   // ルートも他フォルダと同じ: クリックは選択のみ。右ペインは ↗ で開く
   if (isRoot) return;
+  // ファイル / フォルダのアイコンだけ押したときは選択に留める（名前や空き領域で開く / 展開）
+  if (ev.target.closest(".entry-icon")) return;
   if (type === "tree") toggleSideDir(path);
   else openEntry(path, type);
 });
