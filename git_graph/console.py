@@ -69,11 +69,16 @@ def _watch_kill(job):
 
 @route("/api/console-run", method="POST")
 def api_console_run(body):
-    """コマンドをバックグラウンドで起動し、ジョブ番号を返す。root は実行ディレクトリ (出力の相対パスを絶対パスに直すのに使う)。"""
+    """コマンドをバックグラウンドで起動し、ジョブ番号を返す。root は実行ディレクトリ (出力の相対パスを絶対パスに直すのに使う)。
+    replace は同じタブで前に実行したジョブ番号。終了していれば一覧から外す (残すとリロードで別タブになる)。"""
     cmd = body.get("cmd")
     if not isinstance(cmd, str) or not cmd.strip():
         raise ValueError("bad cmd")
     cmd = cmd.strip()
+    try:
+        replace = int(body.get("replace") or 0)
+    except (TypeError, ValueError):
+        raise ValueError("bad replace")
     root = os.path.realpath(state.REPO)
     with _lock:
         _cleanup_locked()
@@ -94,6 +99,14 @@ def api_console_run(body):
     with _lock:
         _jobs[n] = {"proc": proc, "path": path, "cmd": cmd, "root": root}
         _open.add(n)  # タブ一覧に出す (閉じるまで終了後も残る)
+        old = _jobs.get(replace)
+        if old is not None and old["proc"].poll() is not None:  # 起動できてから外す。実行中は残す
+            del _jobs[replace]
+            _open.discard(replace)
+            try:
+                os.unlink(old["path"])
+            except OSError:
+                pass
     return {"id": n, "root": root}
 
 

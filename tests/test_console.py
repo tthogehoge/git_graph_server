@@ -92,6 +92,19 @@ class ConsoleApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             console.api_console_run({})
 
+    def test_rerun_replaces_the_finished_job_in_the_list(self):
+        old = console.api_console_run({"cmd": "true"})["id"]
+        console._jobs[old]["proc"].wait()
+        new = console.api_console_run({"cmd": "true", "replace": old})["id"]
+        ids = [job["id"] for job in console.api_console_jobs({})["jobs"]]
+        self.assertIn(new, ids)
+        self.assertNotIn(old, ids)
+
+    def test_replace_keeps_a_running_job(self):
+        old = console.api_console_run({"cmd": "sleep 30"})["id"]
+        console.api_console_run({"cmd": "true", "replace": old})
+        self.assertIn(old, [job["id"] for job in console.api_console_jobs({})["jobs"]])
+
     def test_old_finished_jobs_are_pruned(self):
         for _ in range(console.KEEP_JOBS + 2):
             console.api_console_run({"cmd": "true"})

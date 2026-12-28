@@ -22,6 +22,7 @@ const ConsoleView = (function () {
   let boundRoot = null;  // 前回 bind したコンテナ (再 bind 時にリスナーを外す)
   let onSubmit = null;
   let onClick = null;
+  let jobsReady = Promise.resolve();  // bind 後、サーバーのジョブ一覧を反映し終えたら解決する
 
   function esc(s) {
     return String(s).replace(/[&<>\"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -225,6 +226,7 @@ const ConsoleView = (function () {
     const i = tabs.findIndex(tb => tb.key === key);
     if (i < 0) return;
     const tb = tabs[i];
+    tb.closed = true;  // 起動要求中なら、応答が来た時点でそのジョブも外す
     // サーバー一覧からも外す (stop だけだと他ブラウザでタブが復活する)
     if (tb.id) postJson("/api/console-dismiss", {id: tb.id}).catch(() => {});
     const panel = panelEl(key);
@@ -245,6 +247,8 @@ const ConsoleView = (function () {
     const text = $(".consoleCmd", panel).value.trim();
     if (!text) return;
     // 応答前に running を立てて、万一リスナーが二重でも二重起動しないようにする
+    const oldId = tb.id;
+    tb.id = null;  // 前のジョブの追跡をやめる
     tb.cmd = text;
     tb.running = true;
     tb.more = true;
@@ -254,8 +258,12 @@ const ConsoleView = (function () {
     setRunning(panel, true, null);
     $(".consoleOut", panel).innerHTML = "";
     updateMainBtns();
-    postJson("/api/console-run", {cmd: text}).then(r => {
-      if (!tb.running) return;  // 起動中にタブを閉じた等
+    postJson("/api/console-run", {cmd: text, replace: oldId || 0}).then(r => {
+      if (tb.closed) {  // 起動中にタブを閉じた
+        postJson("/api/console-dismiss", {id: r.id}).catch(() => {});
+        return;
+      }
+      if (!tb.running) return;
       tb.cmd = text;
       tb.id = r.id;
       tb.offset = 0;
@@ -263,6 +271,8 @@ const ConsoleView = (function () {
       save();
       startPolling();
     }).catch(e => {
+      tb.id = oldId;  // 前のジョブはサーバーに残っているので、閉じたら外せるようにする
+      if (tb.closed && oldId) postJson("/api/console-dismiss", {id: oldId}).catch(() => {});
       tb.running = false;
       tb.more = false;
       save();
@@ -293,10 +303,12 @@ const ConsoleView = (function () {
       }
     };
     jobs.forEach(tb => {
-      fetch("/api/console-output?" + new URLSearchParams({id: String(tb.id), offset: String(tb.offset)}))
+      const id = tb.id;
+      fetch("/api/console-output?" + new URLSearchParams({id: String(id), offset: String(tb.offset)}))
         .then(r => r.ok ? r.json() : r.text().then(x => { throw new Error(x || r.status); }))
         .then(r => {
           if (seq !== mySeq) return;
+          if (tb.id !== id) { next(); return; }  // 再実行した。前のジョブの応答は捨てる
           tb.offset = r.offset;
           tb.more = !!r.more;
           const wasRunning = tb.running;
@@ -324,6 +336,7 @@ const ConsoleView = (function () {
         })
         .catch(e => {
           if (seq !== mySeq) return;
+          if (tb.id !== id) { next(); return; }
           // 画面外の一時的な失敗では id を捨てない (戻ったときに再取得できるようにする)
           if (!(rootEl && rootEl.isConnected)) { next(); return; }
           tb.id = null;
@@ -489,7 +502,7 @@ const ConsoleView = (function () {
     root.addEventListener("submit", onSubmit);
     root.addEventListener("click", onClick);
     boundRoot = root;
-    fetch("/api/console-jobs")
+    jobsReady = fetch("/api/console-jobs")
       .then(r => r.ok ? r.json() : r.text().then(x => { throw new Error(x || r.status); }))
       .then(data => {
         if (myGen !== bindGen) return;
@@ -503,18 +516,24 @@ const ConsoleView = (function () {
   function runMain() {
     const main = mainCmd();
     if (!main || !rootEl || !rootEl.isConnected) return false;
+    // 一覧の反映前に探すと同じコマンドのタブが見つからず、実行のたびにタブが増えるので待つ
+    const gen = bindGen;
+    jobsReady.then(() => { if (gen === bindGen && rootEl.isConnected) runInTab(main); });
+    return true;
+  }
+
+  function runInTab(main) {
     const tb = tabs.find(t2 => t2.cmd === main);
     if (tb) {
       activate(tb.key);
       if (!tb.running) run(tb.key);
-      return true;
+      return;
     }
     addTab();
     const added = tabs[tabs.length - 1];
     $(".consoleCmd", panelEl(added.key)).value = main;
     updateMainBtns();
     run(added.key);
-    return true;
   }
 
   function openJob(id) {
